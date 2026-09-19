@@ -4,7 +4,6 @@
 namespace Timing {
     constexpr int CLOCK_INTERVAL_SEC = 6;
     constexpr int DATA_UPDATE_INTERVAL_SEC = 1200;  // 20 minutes
-    constexpr int WIFI_TIMEOUT_MS = 10000;
     constexpr int HTTP_TIMEOUT_MS = 1500;
     constexpr int HTTP_TIMEOUT_CURRENCY_MS = 3000;
     constexpr int OTA_CLIENT_TIMEOUT_MS = 2000;
@@ -39,8 +38,6 @@ namespace Display {
 namespace Buffer {
     constexpr size_t LED_BUFFER_SIZE = 128;
     constexpr size_t JSON_WEATHER_SIZE = 1024;
-    constexpr size_t JSON_TIMEZONE_SIZE = 512;
-    constexpr size_t JSON_CURRENCY_SIZE = 512;
     constexpr size_t JSON_LOCATION_SIZE = 256;
     constexpr size_t PATH_BUFFER_SIZE = 512;
     constexpr size_t TIME_STRING_SIZE = 20;
@@ -71,7 +68,6 @@ namespace Sensor {
 // Network constants
 namespace Network {
     constexpr int WIFI_RECONNECT_ATTEMPTS = 20;
-    constexpr unsigned long WIFI_CONNECT_TIMEOUT_MS = 10000;
     constexpr int WIFI_INIT_RETRY_ATTEMPTS = 10;  // Number of connection attempts at startup
     constexpr unsigned long WIFI_INIT_RETRY_DELAY_MS = 5000;  // Delay between attempts (5 seconds)
     constexpr unsigned long WIFI_INIT_SINGLE_ATTEMPT_TIMEOUT_MS = 15000;  // Timeout for a single attempt (15 seconds)

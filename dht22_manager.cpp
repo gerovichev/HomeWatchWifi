@@ -36,9 +36,21 @@ void Dht22_manager::setHomeTemp() {
     }
 }
 
-float Dht22_manager::getHomeTemp()
-{
-  return homeTemp;
+// Reads the sensor now and returns NAN on failure or when no sensor is fitted.
+// Returning the cached homeTemp instead meant a dead sensor kept reporting its
+// last good value forever, and a board without a DHT22 reported 0.00.
+float Dht22_manager::getHomeTemp() {
+    if (!IS_DHT_CONNECTED) {
+        return NAN;
+    }
+    sensors_event_t event;
+    temperature().getEvent(&event);
+    if (isnan(event.temperature)) {
+        handleTemperatureError();
+        return NAN;
+    }
+    homeTemp = event.temperature;
+    return homeTemp;
 }
 
 // Function to print home temperature to the display

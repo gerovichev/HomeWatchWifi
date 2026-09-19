@@ -7,6 +7,13 @@ bool newMessageAvailable = false;
 MD_Parola M = MD_Parola(HARDWARE_TYPE, CS_PIN, MAX_DEVICES);
 String lastDisplayedText = "";
 
+// MD_Parola keeps a raw pointer to the text it animates instead of copying it.
+// Handing it lastDisplayedText.c_str() let drawStringMax() rewrite (or, for a
+// longer string, reallocate) that memory mid-scroll, e.g. on a minute change.
+// This buffer is written only in showTextOnDisplay(), right after
+// displayReset(), so it never changes under a running animation.
+static char parolaText[Buffer::LED_BUFFER_SIZE];
+
 
 // Sets the intensity of the display
 void setIntensity(byte intensity) { M.setIntensity(intensity); }
@@ -26,7 +33,7 @@ String formatTime(time_t rawTime) {
 // Sets the intensity based on the current time
 void setIntensityByTime(time_t timeNow) {
   int intensity = (timeNow > sunrise && timeNow < sunset)
-                      ? Display::INTENSITY_DAY
+                      ? intensity_day
                       : Display::INTENSITY_NIGHT;
 
   LOG_DEBUG_FMT("sunrise: %s", formatTime(sunrise).c_str());
@@ -46,6 +53,9 @@ String utf2rus(const String &source) {
     if (n >= 0xC0) {
       switch (n) {
       case 0xD0: {
+        if (i + 1 >= k) { // Truncated sequence: drop the dangling lead byte
+          continue;
+        }
         n = source[++i];
         if (n == 0x81) {
           n = 0xA8;
@@ -55,6 +65,9 @@ String utf2rus(const String &source) {
         break;
       }
       case 0xD1: {
+        if (i + 1 >= k) {
+          continue;
+        }
         n = source[++i];
         if (n == 0x91) {
           n = 0xB8;
@@ -87,13 +100,14 @@ static void showTextOnDisplay(const char *prefix) {
     M.displayReset();
     LOG_INFO_FMT("%s%s", prefix, lastDisplayedText.c_str());
     M.displayClear();
+    strlcpy(parolaText, lastDisplayedText.c_str(), sizeof(parolaText));
 
-    if (lastDisplayedText.length() > 5) {
-      M.displayText(lastDisplayedText.c_str(), PA_LEFT,
+    if (strlen(parolaText) > 5) {
+      M.displayText(parolaText, PA_LEFT,
                     Display::SCROLL_SPEED_MS, Display::PAUSE_TIME_MS,
                     PA_SCROLL_LEFT, PA_NO_EFFECT);
     } else {
-      M.displayText(lastDisplayedText.c_str(), PA_CENTER,
+      M.displayText(parolaText, PA_CENTER,
                     Display::SCROLL_SPEED_MS, Display::PAUSE_TIME_MS, PA_PRINT,
                     PA_NO_EFFECT);
     }
@@ -115,9 +129,9 @@ void forceDisplayText() {
 // Wait for animation to complete — guarded by a 5 s timeout so a stalled
 // display never hangs setup() long enough to trip the hardware watchdog.
 void waitForAnimation() {
-  const unsigned long deadline = millis() + 5000UL;
+  const unsigned long start = millis();
   while (!displayAnimate()) {
-    if (millis() > deadline) {
+    if (millis() - start > 5000UL) {
       LOG_WARNING_F("waitForAnimation() timeout — display may be stalled");
       break;
     }
@@ -166,7 +180,10 @@ void matrixSetup() {
 // Prints the given text on the LED display
 void printText(const String& text) {
   LOG_DEBUG_FMT("Printing text: %s", text.c_str());
-  char dataText[Buffer::LED_BUFFER_SIZE];
+  // static, not stack: M.print() does not block until the text is drawn
+  // (MD_Parola::write() loops `while (displayAnimate())`, which exits at once),
+  // so Parola keeps pointing at this buffer after we return.
+  static char dataText[Buffer::LED_BUFFER_SIZE];
   String converted = utf2rus(text);
   snprintf(dataText, sizeof(dataText), "     %s", converted.c_str());
 

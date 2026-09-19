@@ -8,10 +8,13 @@ String lang_weather;
 unsigned long sunrise;
 unsigned long sunset;
 
-String version_prg = "260808";
+String version_prg = "260920";
 char grad = '\x60';
 
 float humidity_delta = 0.00;
+// Daytime LED intensity (0-15), from the per-device config. Night is always
+// Display::INTENSITY_NIGHT. Applied by setIntensityByTime().
+int intensity_day = Display::INTENSITY_DAY;
 String hostname_m;
 
 boolean isOTAreq = true;
@@ -49,13 +52,16 @@ void initPerDevice() {
     nameofWatch = config->nameofWatch;
     isOTAreq = config->isOTAreq;
     isMQTT = config->isMQTT;
-    setIntensity(config->intensity);  // Set LED intensity based on the config
+    // Stored, not applied: this runs before matrixSetup()/M.begin(), and
+    // setIntensityByTime() sets the real value every update cycle.
+    intensity_day = config->intensity;
     mqtt_topic_str = hostname_m + mqtt_topic;   // const char* appended directly
 
     LOG_INFO_FMT("Device configured: %s", hostname_m.c_str());
     LOG_DEBUG_FMT("Language: %s", lang_weather.c_str());
     LOG_DEBUG_FMT("DHT22: %s", IS_DHT_CONNECTED ? "connected" : "disconnected");
     LOG_DEBUG_FMT("MQTT: %s", isMQTT ? "enabled" : "disabled");
+    LOG_DEBUG_FMT("Day intensity: %d", intensity_day);
 
   } else {
     // Set default values if MAC address is not found in the config array
@@ -84,27 +90,6 @@ const char* getDayOfWeek(int day) {
     return daysRu[day];
   } else {
     return daysEn[day];
-  }
-}
-
-// Function to verify Wi-Fi connection
-// Bug fix #5: the original loop called WiFi.reconnect() with no delay, no
-// timeout, and no watchdog feeding — if WiFi never recovered the device would
-// hang forever. Now limited to Timing::WIFI_TIMEOUT_MS with yield() safety.
-void verifyWifi() {
-  if (WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress(0, 0, 0, 0)) {
-    return; // Already connected — fast path
-  }
-
-  WiFi.reconnect();
-  unsigned long startTime = millis();
-  while (WiFi.status() != WL_CONNECTED || WiFi.localIP() == IPAddress(0, 0, 0, 0)) {
-    if (millis() - startTime > Timing::WIFI_TIMEOUT_MS) {
-      LOG_WARNING_F("verifyWifi() timed out, continuing with degraded connectivity");
-      return;
-    }
-    yield();
-    delay(200);
   }
 }
 

@@ -94,15 +94,39 @@ void saveConfiguration() {
   LittleFS.end();
 }
 
-// Sets time via NTP for x.509 validation
+// Sets time via NTP for x.509 validation.
+//
+// configTime() restarts SNTP, so it is called once per boot rather than before
+// every TLS request; once synced the system clock is kept by SNTP and this
+// returns immediately. It also sets TZ to UTC, which mktime() in
+// calendar_manager.cpp relies on.
 void setClock() {
-  LOG_DEBUG_F("Setting system clock for SSL validation...");
-  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+  static constexpr time_t VALID_TIME = 8 * 3600 * 2;
+  static bool sntpStarted = false;
+  static bool lastWaitTimedOut = false;
+  static unsigned long lastTimeoutMs = 0;
 
   time_t now = time(nullptr);
+  if (now >= VALID_TIME) {
+    return;
+  }
+
+  if (!sntpStarted) {
+    LOG_DEBUG_F("Setting system clock for SSL validation...");
+    configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+    sntpStarted = true;
+  }
+
+  // Every TLS call in the update cycle comes through here. If NTP is
+  // unreachable, waiting the full 25 s each time would stall one cycle for
+  // minutes, so after a timeout skip the wait for a while.
+  if (lastWaitTimedOut && millis() - lastTimeoutMs < 60000UL) {
+    return;
+  }
+
   int waitCount = 0;
   // Wait for time to be set, but with a timeout (approx 25 seconds)
-  while (now < 8 * 3600 * 2 && waitCount < 50) {
+  while (now < VALID_TIME && waitCount < 50) {
     delay(Timing::NTP_SYNC_WAIT_MS);
     if (++waitCount % 10 == 0) {
       LOG_VERBOSE_F("Waiting for NTP time sync...");
@@ -110,7 +134,9 @@ void setClock() {
     now = time(nullptr);
   }
 
-  if (waitCount >= 50) {
+  lastWaitTimedOut = (now < VALID_TIME);
+  if (lastWaitTimedOut) {
+    lastTimeoutMs = millis();
     LOG_WARNING_F("NTP sync timeout, continuing with unsynchronized time");
   }
 
@@ -120,8 +146,8 @@ void setClock() {
   LOG_DEBUG_FMT("System clock set: %s", timeStr ? timeStr : "n/a");
 }
 
-// Get location via Google API using WiFi data
-void getLocationAPI(const String &ip) {
+// Get location via Google API using WiFi data. Returns true on success.
+bool getLocationAPI(const String &ip) {
   LOG_INFO_F("Fetching location via Google Geolocation API...");
 
   setClock();
@@ -135,7 +161,7 @@ void getLocationAPI(const String &ip) {
 
   if (!status.equals("OK")) {
     LOG_ERROR_FMT("Google Geolocation API returned status: %s", status.c_str());
-    return;
+    return false;
   }
 
   latitude = loc.lat;
@@ -155,9 +181,10 @@ void getLocationAPI(const String &ip) {
   config.latitude = latitude;
   config.longitude = longitude;
   config.ip = ip;
+  return true;
 }
 
-// Get external IP address using an API
+// Get external IP address using an API. Returns an empty String on failure.
 String getIp() {
   LOG_INFO_F("Fetching external IP address...");
 
@@ -207,17 +234,10 @@ String getIp() {
                         maxAttemptsLoc);
         delay(Timing::RETRY_DELAY_MS);
       } else {
+        // No restart here: with no cached location that turned an ipify
+        // outage into a boot loop, although the built-in default coordinates
+        // are perfectly usable. location_init() handles the empty result.
         LOG_ERROR_FMT("Failed to get IP after %d attempts.", maxAttemptsLoc);
-        // Don't restart immediately - allow device to continue with cached
-        // location if available Only restart if this is critical for device
-        // operation
-        if (config.latitude == 0 && config.longitude == 0) {
-          LOG_ERROR_F("No cached location available, restarting device...");
-          delay(1000);
-          ESP.restart();
-        } else {
-          LOG_WARNING_F("Using cached location due to IP retrieval failure");
-        }
       }
     }
   }
@@ -235,16 +255,45 @@ void location_init() {
   // boot, so a transient ipify failure rebooted the device even though a
   // perfectly good cached location was sitting in LittleFS.
   loadConfiguration();
-  ip = getIp();
+  String newIp = getIp();
+  bool hasCachedLocation = (config.latitude != 0 || config.longitude != 0);
 
-  if (ip.equals(config.ip) && config.latitude != 0) {
+  if (newIp.length() == 0) {
+    // An unknown IP is not an IP change: do not spend a Geolocation API call
+    // on it, and never write the empty value over the cached one.
+    if (hasCachedLocation) {
+      latitude = config.latitude;
+      longitude = config.longitude;
+      LOG_WARNING_FMT("IP unknown, using cached location: lat=%.7f, lon=%.7f",
+                      latitude, longitude);
+    } else {
+      LOG_WARNING_FMT("IP unknown and no cached location, using lat=%.7f, lon=%.7f",
+                      latitude, longitude);
+    }
+    if (ip.length() == 0) {
+      ip = config.ip; // Best known value, used by the OTA URL
+    }
+    return;
+  }
+
+  ip = newIp;
+
+  if (ip.equals(config.ip) && hasCachedLocation) {
     latitude = config.latitude;
     longitude = config.longitude;
     LOG_INFO_FMT("Using cached location: lat=%.7f, lon=%.7f", latitude,
                  longitude);
   } else {
     LOG_INFO_F("IP changed or no cached location, fetching new location...");
-    getLocationAPI(ip);
-    saveConfiguration();
+    // Save only on success, so a failed lookup is retried next hour instead
+    // of rewriting flash with an unchanged location.
+    if (getLocationAPI(ip)) {
+      saveConfiguration();
+    } else if (hasCachedLocation) {
+      latitude = config.latitude;
+      longitude = config.longitude;
+      LOG_WARNING_FMT("Using cached location: lat=%.7f, lon=%.7f", latitude,
+                      longitude);
+    }
   }
 }

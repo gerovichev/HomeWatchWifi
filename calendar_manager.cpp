@@ -146,6 +146,9 @@ void CalendarManager::findNextEvent() {
             eventEndTm.tm_hour = 23;
             eventEndTm.tm_min = 59;
         }
+        // End of the final minute, so "now > end" flips exactly when
+        // isPastToday (currentHour > toHour) does.
+        eventEndTm.tm_sec = 59;
         time_t eventEndTime = mktime(&eventEndTm);
         
         // Skip if event already ended today
@@ -236,6 +239,14 @@ bool CalendarManager::isEventActiveNow() const {
 
 // Function to print next event on the screen
 void CalendarManager::printNextEventToScreen() {
+    // The event is otherwise only recomputed once a day, so after a timed
+    // event ended it kept being shown for the rest of the day and hid any later
+    // event on the same date. Move on as soon as the current one is over.
+    if (hasEvent && timeClient.getEpochTime() > nextEventEndTime) {
+        LOG_DEBUG_F("Calendar event ended, looking for the next one");
+        findNextEvent();
+    }
+
     if (!hasEvent || nextEventTitle.length() == 0) {
         LOG_DEBUG_F("No events to present, skipping stage");
         Clock::getInstance().skipCurrentDisplay();
@@ -345,11 +356,18 @@ String CalendarManager::formatEventTimeRange(time_t startTime, time_t endTime) c
 }
 
 // Helper: Truncate event title to fit display
+// Lengths are in bytes. The cut is moved back to a UTF-8 character boundary:
+// Cyrillic is 2 bytes per letter, and splitting one left a dangling lead byte
+// that utf2rus() rendered as garbage.
 String CalendarManager::truncateEventTitle(const String& title, int maxLength) const {
-    if (title.length() <= maxLength) {
+    if ((int)title.length() <= maxLength) {
         return title;
     }
-    return title.substring(0, maxLength - 3) + "...";
+    int cut = maxLength - 3;
+    while (cut > 0 && ((uint8_t)title[cut] & 0xC0) == 0x80) {
+        cut--; // title[cut] is a continuation byte: back up to its lead byte
+    }
+    return title.substring(0, cut) + "...";
 }
 
 // Check if calendar should be updated today

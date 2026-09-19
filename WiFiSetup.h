@@ -14,10 +14,7 @@ class WIFISetup
       
       // Get WiFi status string
       static String getStatusString();
-      
-      // Attempt to reconnect to saved WiFi
-      bool attemptReconnect();
-      
+
   private:
       // Attempt direct connection to saved WiFi credentials
       bool attemptDirectConnection(int maxAttempts);

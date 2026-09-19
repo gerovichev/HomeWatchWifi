@@ -67,9 +67,9 @@ void CurrencyManager::displayEURToScreen() {
 
 void CurrencyManager::displayBTCToScreen() {
   if (dataBTCValue > 0) {
-    drawString(
-        F("B$ ") +
-        String(dataBTCValue, 0));
+    // Code 166 (0xA6) is the bitcoin glyph in CRMrusTxt (fonts.h). Codes
+    // below 0xC0 pass through utf2rus() unchanged, like 0x84 for the euro.
+    drawString(F("\xA6 ") + String(dataBTCValue, 0));
   } else {
     Clock::getInstance().skipCurrentDisplay();
   }
@@ -217,8 +217,14 @@ float CurrencyManager::fetchWithRetry(const char* path, const char* token, Respo
 
 // Parse Home Assistant currency response: {"state": "3.65", ...}
 float CurrencyManager::parseCurrencyResponse(const String& payload) {
-    StaticJsonDocument<Buffer::JSON_CURRENCY_SIZE> doc;
-    DeserializationError error = deserializeJson(doc, payload);
+    // Only "state" is used; a Home Assistant state object also carries
+    // attributes, context and timestamps that would otherwise be allocated.
+    JsonDocument filter;
+    filter["state"] = true;
+
+    JsonDocument doc;
+    DeserializationError error =
+        deserializeJson(doc, payload, DeserializationOption::Filter(filter));
     if (error) {
         LOG_ERROR_FMT("parseCurrencyResponse: deserializeJson() failed: %s", error.c_str());
         return 0.0;

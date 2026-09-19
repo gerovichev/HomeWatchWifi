@@ -17,10 +17,17 @@ int maxAttemptsTimes = Retry::MAX_ATTEMPTS_TIMEZONE;
 
 void getTimezone() {
   LOG_DEBUG_F("Checking timezone...");
-  LOG_VERBOSE_FMT("Zone end: %lu, Current time: %lu", zoneEnd, timeNow);
 
-  if (zoneEnd > timeNow) {
-    time_t untilTimeMove = zoneEnd - timeNow;
+  // zoneEnd is a UTC epoch, but timeNow comes from timeClient and already has
+  // the current offset applied. Comparing them directly refreshed hours early
+  // east of UTC (re-fetching every cycle until the real transition) and hours
+  // late west of UTC (showing the wrong time after a DST change).
+  time_t nowUtc = timeNow - offset;
+  LOG_VERBOSE_FMT("Zone end: %lu, Current UTC time: %lu",
+                  (unsigned long)zoneEnd, (unsigned long)nowUtc);
+
+  if (zoneEnd > nowUtc) {
+    time_t untilTimeMove = zoneEnd - nowUtc;
     int daysUntilTimeMove = untilTimeMove / 86400;
     LOG_DEBUG_FMT("Days until timezone change: %d", daysUntilTimeMove);
     LOG_INFO_F("Timezone is current, no update needed");
@@ -63,8 +70,17 @@ void getTimezone() {
         String payload = http.getString();
         LOG_VERBOSE_FMT("Timezone API response: %s", payload.c_str());
 
-        StaticJsonDocument<Buffer::JSON_TIMEZONE_SIZE> doc;  // Timezone API response: status, offset, zoneStart, zoneEnd, cityName
-        DeserializationError error = deserializeJson(doc, payload);
+        // Keep only the fields used below; the response carries ~15.
+        JsonDocument filter;
+        filter["status"] = true;
+        filter["gmtOffset"] = true;
+        filter["zoneStart"] = true;
+        filter["zoneEnd"] = true;
+        filter["cityName"] = true;
+
+        JsonDocument doc;
+        DeserializationError error = deserializeJson(
+            doc, payload, DeserializationOption::Filter(filter));
         if (!error) {
           LOG_VERBOSE_F("Timezone JSON deserialization succeeded");
           JsonObject root = doc.as<JsonObject>();
@@ -81,7 +97,7 @@ void getTimezone() {
             city_name = String(name_ct);
 
             LOG_INFO_FMT("Timezone updated: %s (UTC%s%d)", city_name.c_str(), offset >= 0 ? "+" : "", offset/3600);
-            LOG_DEBUG_FMT("GMT offset: %ld seconds", offset);
+            LOG_DEBUG_FMT("GMT offset: %d seconds", offset);
 
             success = true;
             // Bug fix #7: removed redundant `maxAttemptsTimes = 1` — the

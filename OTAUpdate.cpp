@@ -32,18 +32,9 @@ void update_error(int err) {
                 err, ESPhttpUpdate.getLastErrorString().c_str());
 }
 
-// OTA initialization
-void web_ota_init() {
-  ESPhttpUpdate.onStart(update_started);
-  ESPhttpUpdate.onEnd(update_finished);
-  ESPhttpUpdate.onProgress(update_progress);
-  ESPhttpUpdate.onError(update_error);
-  ESPhttpUpdate.setClientTimeout(Timing::OTA_CLIENT_TIMEOUT_MS);
-
-  // Build OTA URL into a pre-sized buffer — avoids repeated heap allocations
-  // from chaining F() string fragments.
-  pathOta.reserve(strlen(webOTA_updateURL) + macAddrSt.length() +
-                  hostname_m.length() + ip.length() + version_prg.length() + 24);
+// Builds the OTA URL from the current device state. Called before every
+// update check, not just at boot, so a changed public IP is reported.
+static void buildOtaPath() {
   char pathBuf[Buffer::PATH_BUFFER_SIZE];
   snprintf(pathBuf, sizeof(pathBuf), "%s?MAC=%s&hst=%s&ip=%s&ver=%s",
            webOTA_updateURL, macAddrSt.c_str(), hostname_m.c_str(),
@@ -51,11 +42,22 @@ void web_ota_init() {
   pathOta = pathBuf;
 }
 
+// OTA initialization
+void web_ota_init() {
+  ESPhttpUpdate.onStart(update_started);
+  ESPhttpUpdate.onEnd(update_finished);
+  ESPhttpUpdate.onProgress(update_progress);
+  ESPhttpUpdate.onError(update_error);
+  ESPhttpUpdate.setClientTimeout(Timing::OTA_CLIENT_TIMEOUT_MS);
+  buildOtaPath();
+}
+
 // Perform OTA update
 void update_ota() {
   // BearSSL needs a real system clock to validate the certificate's
   // notBefore/notAfter dates; this is a no-op once NTP has already synced.
   setClock();
+  buildOtaPath();
 
   // rootCA is declared before client so that client is destroyed first — the
   // client must never outlive the trust anchors it points at.

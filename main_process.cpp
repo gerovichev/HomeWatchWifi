@@ -12,6 +12,11 @@ Ticker updateDataTicker;
 
 // WiFi reconnection tracking
 static unsigned long lastWiFiCheck = 0;
+
+// Hourly location refresh. Set in setup() right after the boot-time
+// location_init() so the first update cycle does not repeat it.
+static unsigned long lastLocationCheck = 0;
+constexpr unsigned long LOCATION_CHECK_INTERVAL_MS = 3600000UL; // 1 hour
 constexpr unsigned long WIFI_CHECK_INTERVAL_MS = 60000;  // Check WiFi every 60 seconds
 
 // Timer interrupt handler to trigger weather and currency updates
@@ -20,7 +25,7 @@ void IRAM_ATTR runAllUpdates() { isRunWeather = true; }
 // Setup function, called once at startup
 void setup() {
   Logger::getInstance().begin(115200);
-  Logger::getInstance().setLogLevel(LOG_LEVEL_NONE); // Set desired log level   LOG_LEVEL_INFO  // LOG_LEVEL_NONE
+  Logger::getInstance().setLogLevel(LOG_LEVEL_INFO); // Set desired log level   LOG_LEVEL_INFO  // LOG_LEVEL_NONE
 
   LOG_INFO_F("Starting HomeWatchWifi...");
   LOG_INFO_FMT("Version: %s", version_prg.c_str());
@@ -51,6 +56,7 @@ void setup() {
 
   LOG_INFO_F("Initializing location services...");
   location_init();
+  lastLocationCheck = millis();
 
   LOG_INFO_F("Initializing NTP time...");
   ntp_init();
@@ -94,8 +100,6 @@ void fetchWeatherAndCurrency() {
     detachInterrupt_clock_process(); // Detach clock interrupt
     LOG_DEBUG_F("Clock process detached");
 
-    //enableWiFi();
-
     if (WiFi.status() == WL_CONNECTED) {
       LOG_DEBUG_F("WiFi connected, updating services...");
 
@@ -105,29 +109,28 @@ void fetchWeatherAndCurrency() {
       }
 
       LOG_DEBUG_F("Updating location (if 1 hour has passed)...");
-      static unsigned long lastLocationCheck = 0;
-      if (lastLocationCheck == 0 || millis() - lastLocationCheck > 3600000UL) { // 1 hour
+      if (millis() - lastLocationCheck > LOCATION_CHECK_INTERVAL_MS) {
         location_init();
         lastLocationCheck = millis();
-        // Handle edge case where millis() was extremely close to 0 on boot
-        if (lastLocationCheck == 0) lastLocationCheck = 1;
       }
 
       if (DeviceState::getInstance().isMqttEnabled()) {
-        if (!client.connected()) {
-          LOG_WARNING_F("MQTT disconnected, reconnecting...");
-          reconnect(); // Reconnect to MQTT broker if needed
-        }
-        client.loop(); // Keep MQTT client running
+        // Connect, publish, disconnect. The broker is only needed once per
+        // cycle, and PubSubClient's 15 s keepalive cannot be serviced across a
+        // 20-minute gap: a connection held open between cycles was dropped by
+        // the broker each time, leaving a half-open socket on which the next
+        // publish could be silently lost.
         LOG_DEBUG_F("Publishing temperature to MQTT...");
-        publish_temperature(); // Publish temperature to MQTT
+        reconnect();
+        publish_temperature();
+        client.disconnect();
       }
 
       LOG_DEBUG_F("Updating time from NTP...");
       timeClient.update(); // Update the time from NTP server
       timeNow = timeClient.getEpochTime();
       setTime(timeNow);
-      LOG_VERBOSE_FMT("Current epoch time: %lu", timeNow);
+      LOG_VERBOSE_FMT("Current epoch time: %lu", (unsigned long)timeNow);
 
       LOG_DEBUG_F("Updating timezone...");
       getTimezone(); // Update timezone info
@@ -164,8 +167,6 @@ void fetchWeatherAndCurrency() {
       LOG_ERROR_F("WiFi not connected, skipping data update");
     }
 
-    //disableWiFi();
-
     init_clock_process(); // Reinitialize clock process
   }
 }
@@ -177,7 +178,7 @@ void loop() {
 
   // Periodically check WiFi connection and attempt reconnection if needed.
   // Bug fix #4: the previous call to attemptReconnect() blocked loop() for up
-  // to WIFI_CONNECT_TIMEOUT_MS (10 s) with no watchdog feeding, risking a
+  // to 10 s with no watchdog feeding, risking a
   // hardware-watchdog reset. Instead, we kick off a non-blocking reconnect:
   // WiFi auto-reconnect (enabled in wifi_init) will finish the work in the
   // background. We just log and nudge the stack.
@@ -203,43 +204,4 @@ void loop() {
   }
 
   ESP.wdtFeed(); // Feed the watchdog timer
-}
-
-// Function to enable Wi-Fi (if disabled)
-void enableWiFi() {
-  // Check if already connected
-  if (WiFi.status() == WL_CONNECTED) {
-    LOG_DEBUG_F("WiFi already connected");
-    return;
-  }
-
-  WiFi.begin(); // Reconnect using saved credentials
-  LOG_INFO_F("Reconnecting to WiFi...");
-
-  unsigned long startAttemptTime = millis();
-  int dotCount = 0;
-
-  while (WiFi.status() != WL_CONNECTED) {
-    // Check for timeout
-    if (millis() - startAttemptTime > Timing::WIFI_TIMEOUT_MS) {
-      LOG_ERROR_F("WiFi connection timeout");
-      return;
-    }
-
-    // Visual feedback every 500ms
-    if (++dotCount % 5 == 0) {
-      LOG_VERBOSE_F("Still connecting...");
-    }
-    yield(); // Allow other tasks to run instead of blocking delay
-  }
-
-  // Connection successful
-  LOG_INFO_FMT("WiFi reconnected! IP: %s", WiFi.localIP().toString().c_str());
-}
-
-// Function to disable Wi-Fi
-void disableWiFi() {
-  WiFi.disconnect(true, false);
-  WiFi.mode(WIFI_OFF);
-  LOG_INFO_F("WiFi disabled to save power");
 }
