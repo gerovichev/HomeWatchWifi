@@ -25,7 +25,7 @@ void IRAM_ATTR runAllUpdates() { isRunWeather = true; }
 // Setup function, called once at startup
 void setup() {
   Logger::getInstance().begin(115200);
-  Logger::getInstance().setLogLevel(LOG_LEVEL_INFO); // Set desired log level   LOG_LEVEL_INFO  // LOG_LEVEL_NONE
+  Logger::getInstance().setLogLevel(LOG_LEVEL_NONE); // Set desired log level   LOG_LEVEL_INFO  // LOG_LEVEL_NONE
 
   LOG_INFO_F("Starting HomeWatchWifi...");
   LOG_INFO_FMT("Version: %s", version_prg.c_str());
@@ -188,8 +188,14 @@ void loop() {
 
     if (WiFi.status() != WL_CONNECTED) {
       LOG_WARNING_F("WiFi disconnected, triggering non-blocking reconnect...");
+      // wifi_init() already leaves the radio in WIFI_STA; forcing the mode
+      // again on every 60 s tick while disconnected was a redundant radio
+      // reinit on top of the reconnect attempt itself. Only set it if
+      // something actually changed it (e.g. a stray WIFI_AP_STA).
+      if (WiFi.getMode() != WIFI_STA) {
+        WiFi.mode(WIFI_STA);
+      }
       // Keep reconnect non-blocking and avoid credential rewrites.
-      WiFi.mode(WIFI_STA);
       WiFi.reconnect();
       // Do NOT block here — auto-reconnect fires in the background.
       // The data update cycle already guards all HTTP calls with a WiFi check.

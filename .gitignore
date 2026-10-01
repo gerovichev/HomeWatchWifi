@@ -76,3 +76,4 @@ Thumbs.db
 # IDE files
 *.sublime-project
 *.sublime-workspace
+http/index.php

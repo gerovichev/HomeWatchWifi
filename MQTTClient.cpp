@@ -45,6 +45,7 @@ void reconnect() {
 void setup_mqtt() {
   LOG_INFO_FMT("MQTT broker: %s:1883", mqtt_server);
   client.setServer(mqtt_server, 1883);
+  client.setSocketTimeout(Timing::MQTT_SOCKET_TIMEOUT_SEC);
   LOG_INFO_FMT("MQTT topic: %s", mqtt_topic_str.c_str());
 }
 

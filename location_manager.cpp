@@ -245,6 +245,14 @@ String getIp() {
   return payload;
 }
 
+// Set once getLocationAPI() has produced a usable lat/lon (fresh or cached).
+// The device is stationary, so the Google Geolocation lookup — a blocking
+// WiFi scan plus a TLS handshake, the longest single stall in the update
+// cycle — only ever needs to run once per boot. Everything else in
+// location_init() (IP refresh for the OTA URL) still runs on its normal
+// hourly schedule.
+static bool locationResolved = false;
+
 // Initialize location by loading config or calling API
 void location_init() {
   LOG_INFO_F("Initializing location services...");
@@ -278,9 +286,16 @@ void location_init() {
 
   ip = newIp;
 
+  if (locationResolved) {
+    // Already have a location from earlier this boot; a public-IP change
+    // (e.g. ISP DHCP lease renewal) is not a device move, so don't re-scan.
+    return;
+  }
+
   if (ip.equals(config.ip) && hasCachedLocation) {
     latitude = config.latitude;
     longitude = config.longitude;
+    locationResolved = true;
     LOG_INFO_FMT("Using cached location: lat=%.7f, lon=%.7f", latitude,
                  longitude);
   } else {
@@ -289,11 +304,15 @@ void location_init() {
     // of rewriting flash with an unchanged location.
     if (getLocationAPI(ip)) {
       saveConfiguration();
+      locationResolved = true;
     } else if (hasCachedLocation) {
       latitude = config.latitude;
       longitude = config.longitude;
+      locationResolved = true; // Usable location in hand; stop scanning for it.
       LOG_WARNING_FMT("Using cached location: lat=%.7f, lon=%.7f", latitude,
                       longitude);
     }
+    // else: no cached location and the API call failed — locationResolved
+    // stays false, so the next hourly call retries the lookup.
   }
 }

@@ -102,6 +102,14 @@ void WIFISetup::wifi_init() {
   LOG_INFO_F("Starting WiFi initialization...");
   LOG_DEBUG_FMT("Device MAC: %s", WiFi.macAddress().c_str());
 
+  // Default modem sleep powers the radio down between beacon intervals to
+  // save battery. This board is mains-powered, so there is nothing to save,
+  // and modem sleep is a documented cause of exactly the symptom seen in the
+  // field: a healthy transfer (TLS up, most of an OTA download already
+  // received) going fully silent for tens of seconds, which is what tripped
+  // Updater::writeStream()'s 60 s idle timeout ("Stream Read Timeout").
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
+
   // First, try to connect using saved credentials with multiple retries
   if (hasSavedCredentials()) {
     LOG_INFO_F("Found saved WiFi credentials, attempting direct connection...");

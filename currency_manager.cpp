@@ -69,7 +69,7 @@ void CurrencyManager::displayBTCToScreen() {
   if (dataBTCValue > 0) {
     // Code 166 (0xA6) is the bitcoin glyph in CRMrusTxt (fonts.h). Codes
     // below 0xC0 pass through utf2rus() unchanged, like 0x84 for the euro.
-    drawString(F("\xA6 ") + String(dataBTCValue, 0));
+    drawString(F("\xA6") + String(dataBTCValue, 0));
   } else {
     Clock::getInstance().skipCurrentDisplay();
   }

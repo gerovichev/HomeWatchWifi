@@ -6,9 +6,25 @@ namespace Timing {
     constexpr int DATA_UPDATE_INTERVAL_SEC = 1200;  // 20 minutes
     constexpr int HTTP_TIMEOUT_MS = 1500;
     constexpr int HTTP_TIMEOUT_CURRENCY_MS = 3000;
-    constexpr int OTA_CLIENT_TIMEOUT_MS = 2000;
+    // Applied via ESPhttpUpdate::setClientTimeout() to every socket read
+    // during the OTA HTTP exchange, including each chunk of the firmware
+    // binary streamed to flash over tens of seconds. 2000 ms was too tight
+    // for that: a field failure ("ERROR[6]: Stream Read Timeout") hit ~65 s
+    // into an otherwise-progressing download, consistent with one read
+    // stalling past 2 s during a brief WiFi hiccup and aborting an update
+    // that would otherwise have finished. ESP8266httpUpdate's own built-in
+    // default is 8000 ms — use that instead of the tighter JSON-API timeouts
+    // above, which size small single-response fetches, not a sustained
+    // streamed download.
+    constexpr int OTA_CLIENT_TIMEOUT_MS = 8000;
     constexpr int RETRY_DELAY_MS = 2000;
     constexpr int MQTT_RECONNECT_DELAY_MS = 5000;
+    // PubSubClient's own default (MQTT_SOCKET_TIMEOUT) is 15 s, applied to
+    // every socket read/write including client.connect(). If the broker's
+    // host is unreachable (e.g. the router itself is having WiFi trouble),
+    // that stalls the whole update cycle for 15 s. 3 s is enough for a normal
+    // LAN round trip and keeps a bad broker from parking the cycle that long.
+    constexpr uint16_t MQTT_SOCKET_TIMEOUT_SEC = 3;
     constexpr int NTP_SYNC_WAIT_MS = 500;
     constexpr int SERIAL_INIT_DELAY_MS = 500;
 }
