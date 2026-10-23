@@ -16,6 +16,6 @@ extern String mqtt_topic_str;
 extern WiFiClient espClient;
 extern PubSubClient client;
 
-void reconnect();
+bool reconnect();
 void setup_mqtt();
 void publish_temperature();

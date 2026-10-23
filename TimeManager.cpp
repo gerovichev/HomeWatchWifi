@@ -62,8 +62,8 @@ void getTimezone() {
   while (attempts < maxAttemptsTimes && !success) {
     if (http.begin(client, path)) {
       LOG_DEBUG_FMT("Timezone API attempt %d/%d", attempts + 1, maxAttemptsTimes);
-      // No session cache here: this runs only at DST boundaries, so any ticket
-      // would always be long expired by the time it was needed.
+      // No session cache here: this runs only at DST boundaries (or daily in
+      // zones without DST), so any ticket would be long expired by then.
       int httpCode = http.GET();  // Send the request
 
       if (httpCode == HTTP_CODE_OK) {
@@ -92,6 +92,19 @@ void getTimezone() {
 
             zoneStart = (unsigned long)root["zoneStart"];
             zoneEnd = (unsigned long)root["zoneEnd"];
+            if (zoneEnd == 0) {
+              // zoneEnd is null for zones without DST transitions. Left at 0,
+              // the "zoneEnd > nowUtc" check above never passes and every
+              // update cycle would repeat this full TLS handshake. Recheck
+              // daily instead. time() is the SNTP-synced UTC clock that
+              // setClock() waited for above; if it never synced, leave 0 so
+              // the next cycle simply tries again.
+              time_t utcNow = time(nullptr);
+              if (utcNow > 946684800) {
+                zoneEnd = utcNow + 86400;
+              }
+              LOG_DEBUG_F("Timezone has no DST transition, rechecking in 24 h");
+            }
 
             const char* name_ct = root["cityName"];
             city_name = String(name_ct);

@@ -18,7 +18,10 @@ namespace Timing {
     // streamed download.
     constexpr int OTA_CLIENT_TIMEOUT_MS = 8000;
     constexpr int RETRY_DELAY_MS = 2000;
-    constexpr int MQTT_RECONNECT_DELAY_MS = 5000;
+    // Pause between the connect attempts of one update cycle (see
+    // Retry::MAX_ATTEMPTS_MQTT). Worst case with the broker down is roughly
+    // MAX_ATTEMPTS_MQTT x (TCP connect timeout ~5 s) plus these pauses.
+    constexpr int MQTT_RECONNECT_DELAY_MS = 1000;
     // PubSubClient's own default (MQTT_SOCKET_TIMEOUT) is 15 s, applied to
     // every socket read/write including client.connect(). If the broker's
     // host is unreachable (e.g. the router itself is having WiFi trouble),
@@ -48,6 +51,10 @@ namespace Display {
     constexpr int DISPLAY_CYCLE_LENGTH = 21; // Kept for reference; prefer MAX_DISPLAY_SEQUENCE
     constexpr int INTENSITY_DAY = 2;
     constexpr int INTENSITY_NIGHT = 0;
+    // Local-time day window used for brightness until the first weather fetch
+    // has supplied real sunrise/sunset times.
+    constexpr int FALLBACK_DAY_START_HOUR = 7;
+    constexpr int FALLBACK_DAY_END_HOUR = 20;
 }
 
 // Buffer sizes
@@ -73,6 +80,17 @@ namespace Buffer {
     // handshakes start failing against one host, raise this to 8192 first.
     constexpr int TLS_RX_SIZE = 4096;
     constexpr int TLS_TX_SIZE = 512;
+
+    // www.googleapis.com sends its whole certificate chain in a single
+    // 4166-byte TLS record (measured 2026-10-13), which leaves only ~250 B of
+    // slack in TLS_RX_SIZE + BearSSL's 325 B overhead. A modest leaf rotation
+    // would break it, so this one client gets 6 KB. It runs at most once per
+    // boot (plus hourly retries while failing), still 10 KB below the 16 KB
+    // default that the old WifiLocation library used.
+    constexpr int TLS_RX_SIZE_GEOLOCATION = 6144;
+    // Geolocation request JSON: ~70 B per access point, so
+    // Network::GEO_MAX_ACCESS_POINTS = 10 needs ~750 B.
+    constexpr size_t GEO_BODY_SIZE = 1024;
 }
 
 // Sensor constants
@@ -87,6 +105,12 @@ namespace Network {
     constexpr int WIFI_INIT_RETRY_ATTEMPTS = 10;  // Number of connection attempts at startup
     constexpr unsigned long WIFI_INIT_RETRY_DELAY_MS = 5000;  // Delay between attempts (5 seconds)
     constexpr unsigned long WIFI_INIT_SINGLE_ATTEMPT_TIMEOUT_MS = 15000;  // Timeout for a single attempt (15 seconds)
+    // Auto-reconnect retries on its own. loop() only forces a reconnect after
+    // the link has been down this long, because WiFi.reconnect() disconnects
+    // first and so aborts whatever attempt the SDK has in progress.
+    constexpr unsigned long WIFI_FORCE_RECONNECT_MS = 300000;  // 5 minutes
+    // Strongest access points sent to the Google Geolocation API.
+    constexpr int GEO_MAX_ACCESS_POINTS = 10;
 }
 
 

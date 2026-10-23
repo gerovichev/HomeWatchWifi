@@ -77,3 +77,12 @@ Thumbs.db
 *.sublime-project
 *.sublime-workspace
 http/index.php
+
+# OTA firmware signing keys (see CLAUDE.md "OTA signing"). private.key must
+# never leave this machine; keep an offline backup — losing it locks out OTA.
+private.key
+public.key
+CLAUDE.md
+.claude/settings.json
+CLAUDE.md
+CLAUDE.md

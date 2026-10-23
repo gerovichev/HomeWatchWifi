@@ -12,6 +12,12 @@ Ticker updateDataTicker;
 
 // WiFi reconnection tracking
 static unsigned long lastWiFiCheck = 0;
+static bool wifiDown = false;
+static unsigned long wifiDownSince = 0;
+
+// Brightness re-evaluation, see loop().
+static unsigned long lastIntensityCheck = 0;
+constexpr unsigned long INTENSITY_CHECK_INTERVAL_MS = 60000; // 1 minute
 
 // Hourly location refresh. Set in setup() right after the boot-time
 // location_init() so the first update cycle does not repeat it.
@@ -121,9 +127,10 @@ void fetchWeatherAndCurrency() {
         // the broker each time, leaving a half-open socket on which the next
         // publish could be silently lost.
         LOG_DEBUG_F("Publishing temperature to MQTT...");
-        reconnect();
-        publish_temperature();
-        client.disconnect();
+        if (reconnect()) {
+          publish_temperature();
+          client.disconnect();
+        }
       }
 
       LOG_DEBUG_F("Updating time from NTP...");
@@ -187,19 +194,39 @@ void loop() {
     lastWiFiCheck = currentTime;
 
     if (WiFi.status() != WL_CONNECTED) {
-      LOG_WARNING_F("WiFi disconnected, triggering non-blocking reconnect...");
-      // wifi_init() already leaves the radio in WIFI_STA; forcing the mode
-      // again on every 60 s tick while disconnected was a redundant radio
-      // reinit on top of the reconnect attempt itself. Only set it if
-      // something actually changed it (e.g. a stray WIFI_AP_STA).
-      if (WiFi.getMode() != WIFI_STA) {
-        WiFi.mode(WIFI_STA);
+      // Auto-reconnect (enabled in wifi_init) is already retrying. Calling
+      // WiFi.reconnect() on every tick disconnected first, aborting the
+      // SDK's attempt in progress every 60 s, which on a slow AP could keep
+      // association from ever completing. Only force it after a long outage,
+      // in case auto-reconnect itself has stalled.
+      if (!wifiDown) {
+        wifiDown = true;
+        wifiDownSince = currentTime;
+        LOG_WARNING_F("WiFi disconnected, waiting for auto-reconnect...");
+      } else if (currentTime - wifiDownSince >= Network::WIFI_FORCE_RECONNECT_MS) {
+        LOG_WARNING_F("WiFi still down, forcing non-blocking reconnect...");
+        // wifi_init() already leaves the radio in WIFI_STA; only set it if
+        // something actually changed it (e.g. a stray WIFI_AP_STA).
+        if (WiFi.getMode() != WIFI_STA) {
+          WiFi.mode(WIFI_STA);
+        }
+        // Do NOT block here. The data update cycle already guards all HTTP
+        // calls with a WiFi check.
+        WiFi.reconnect();
+        wifiDownSince = currentTime; // Next forced attempt one interval later
       }
-      // Keep reconnect non-blocking and avoid credential rewrites.
-      WiFi.reconnect();
-      // Do NOT block here — auto-reconnect fires in the background.
-      // The data update cycle already guards all HTTP calls with a WiFi check.
+    } else if (wifiDown) {
+      wifiDown = false;
+      LOG_INFO_F("WiFi reconnected");
     }
+  }
+
+  // Brightness follows sunrise/sunset in real time rather than only at the
+  // end of each 20-minute update cycle. Cheap: setIntensityByTime() touches
+  // the display only when the level actually changes.
+  if (currentTime - lastIntensityCheck >= INTENSITY_CHECK_INTERVAL_MS) {
+    lastIntensityCheck = currentTime;
+    setIntensityByTime(timeClient.getEpochTime());
   }
 
   if (displayAnimate()) {

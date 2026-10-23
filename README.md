@@ -56,7 +56,6 @@ A smart watch project based on ESP8266 with Max72xxPanel LED display that shows 
 - `PubSubClient` (for MQTT)
 - `LittleFS` (included with ESP8266 board package)
 - `ESP8266httpUpdate` (included with ESP8266 board package)
-- `WifiLocation` (for geolocation by nearby WiFi)
 
 ## Setup Instructions
 

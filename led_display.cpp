@@ -30,11 +30,36 @@ String formatTime(time_t rawTime) {
   return String(timeStr);
 }
 
-// Sets the intensity based on the current time
+// Sets the intensity based on the current local time. Called every minute
+// from loop() and after each update cycle; only writes to the display when
+// the level changes.
 void setIntensityByTime(time_t timeNow) {
-  int intensity = (timeNow > sunrise && timeNow < sunset)
-                      ? intensity_day
-                      : Display::INTENSITY_NIGHT;
+  static int appliedIntensity = -1;
+
+  // timeNow, sunrise and sunset are all local-time epochs (the weather
+  // manager adds the timezone offset), so % 86400 is the local time of day.
+  // Comparing times of day rather than full epochs keeps working when the
+  // weather fetch fails for a while: yesterday's sunrise/sunset are only
+  // minutes off, while comparing against yesterday's full epochs would read
+  // as "after sunset" all day.
+  long nowOfDay = (long)(timeNow % 86400L);
+  bool isDay;
+  if (sunrise != 0 && sunset != 0) {
+    isDay = nowOfDay > (long)(sunrise % 86400L) &&
+            nowOfDay < (long)(sunset % 86400L);
+  } else {
+    // No weather data yet (e.g. the boot-time fetch failed): fall back to a
+    // fixed window instead of leaving the display at night level all day.
+    int hour = nowOfDay / 3600;
+    isDay = hour >= Display::FALLBACK_DAY_START_HOUR &&
+            hour < Display::FALLBACK_DAY_END_HOUR;
+  }
+  int intensity = isDay ? intensity_day : Display::INTENSITY_NIGHT;
+
+  if (intensity == appliedIntensity) {
+    return;
+  }
+  appliedIntensity = intensity;
 
   LOG_DEBUG_FMT("sunrise: %s", formatTime(sunrise).c_str());
   LOG_DEBUG_FMT("Time: %s", formatTime(timeNow).c_str());

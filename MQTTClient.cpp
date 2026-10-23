@@ -9,36 +9,37 @@
 WiFiClient espClient;
 PubSubClient client(espClient);
 
-namespace {
-unsigned long lastMqttReconnectAttemptMs = 0;
-int mqttReconnectFailures = 0;
-}
-
-void reconnect() {
+// Connects to the broker, retrying within this call. It runs once per
+// 20-minute update cycle (connect, publish, disconnect), so the earlier
+// millis()-throttled single attempt meant one transient failure dropped that
+// cycle's reading entirely. Returns true when connected.
+bool reconnect() {
   if (client.connected()) {
-    mqttReconnectFailures = 0;
-    return;
+    return true;
   }
 
-  const unsigned long now = millis();
-  if (now - lastMqttReconnectAttemptMs < Timing::MQTT_RECONNECT_DELAY_MS) {
-    return;
-  }
-  lastMqttReconnectAttemptMs = now;
+  for (int attempt = 1; attempt <= Retry::MAX_ATTEMPTS_MQTT; attempt++) {
+    if (WiFi.status() != WL_CONNECTED) {
+      LOG_WARNING_F("WiFi not connected, skipping MQTT connection");
+      return false;
+    }
 
-  LOG_DEBUG_F("Attempting MQTT connection...");
-  if (client.connect(hostname_m.c_str(), mqtt_user, mqtt_password)) {
-    mqttReconnectFailures = 0;
-    LOG_INFO_F("MQTT connected successfully");
-    return;
+    LOG_DEBUG_FMT("Attempting MQTT connection (%d/%d)...", attempt,
+                  Retry::MAX_ATTEMPTS_MQTT);
+    if (client.connect(hostname_m.c_str(), mqtt_user, mqtt_password)) {
+      LOG_INFO_F("MQTT connected successfully");
+      return true;
+    }
+
+    LOG_WARNING_FMT("MQTT connection failed, rc=%d", client.state());
+    if (attempt < Retry::MAX_ATTEMPTS_MQTT) {
+      delay(Timing::MQTT_RECONNECT_DELAY_MS); // delay() yields
+    }
   }
 
-  mqttReconnectFailures++;
-  LOG_WARNING_FMT("MQTT connection failed, rc=%d", client.state());
-  if (mqttReconnectFailures >= Retry::MAX_ATTEMPTS_MQTT) {
-    LOG_ERROR_F("Max MQTT reconnection attempts reached; will continue retrying with backoff");
-    mqttReconnectFailures = 0;
-  }
+  LOG_ERROR_FMT("MQTT connection failed after %d attempts",
+                Retry::MAX_ATTEMPTS_MQTT);
+  return false;
 }
 
 

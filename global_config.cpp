@@ -8,7 +8,7 @@ String lang_weather;
 unsigned long sunrise;
 unsigned long sunset;
 
-String version_prg = "261001";
+String version_prg = "261016";
 char grad = '\x60';
 
 float humidity_delta = 0.00;
@@ -53,7 +53,7 @@ void initPerDevice() {
     isOTAreq = config->isOTAreq;
     isMQTT = config->isMQTT;
     // Stored, not applied: this runs before matrixSetup()/M.begin(), and
-    // setIntensityByTime() sets the real value every update cycle.
+    // setIntensityByTime() sets the real value from loop() every minute.
     intensity_day = config->intensity;
     mqtt_topic_str = hostname_m + mqtt_topic;   // const char* appended directly
 

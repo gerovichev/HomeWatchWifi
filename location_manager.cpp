@@ -5,12 +5,12 @@
 #include <ESP8266HTTPClient.h>
 #include <LittleFS.h>
 #include <WiFiClientSecureBearSSL.h>
-#include <WifiLocation.h>
+#include <memory>
 
-// Root CA for api.ipify.org. Its certificate is issued by Google Trust
-// Services and currently chains up to this self-signed root (valid until
-// 2036), so pinning it here survives normal leaf/intermediate renewal.
-static const char IPIFY_ROOT_CA[] PROGMEM = R"CERT(
+// GTS Root R4 (ECDSA). api.ipify.org chains WE1 -> this root (valid until
+// 2036), so pinning it here survives normal leaf/intermediate renewal. Also
+// one of the two anchors for www.googleapis.com, below.
+static const char GTS_ROOT_R4[] PROGMEM = R"CERT(
 -----BEGIN CERTIFICATE-----
 MIICCTCCAY6gAwIBAgINAgPlwGjvYxqccpBQUjAKBggqhkjOPQQDAzBHMQswCQYD
 VQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExMQzEUMBIG
@@ -23,6 +23,43 @@ HYqjQjBAMA4GA1UdDwEB/wQEAwIBhjAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQW
 BBSATNbrdP9JNqPV2Py1PsVq8JQdjDAKBggqhkjOPQQDAwNpADBmAjEA6ED/g94D
 9J+uHXqnLrmvT/aDHQ4thQEd0dlq7A/Cr8deVl5c1RxYIigL9zC2L7F8AjEA8GE8
 p/SgguMh1YQdc4acLa/KNJvxn7kjNuK8YAOdgLOaVsjh4rsUecrNIdSUtUlD
+-----END CERTIFICATE-----
+)CERT";
+
+// GTS Root R1 (RSA, valid until 2036). www.googleapis.com currently serves
+// leaf -> WR2 -> GTS Root R1 (verified 2026-10-13). Google also issues ECDSA
+// chains ending at GTS Root R4, so the geolocation client trusts both roots.
+static const char GTS_ROOT_R1[] PROGMEM = R"CERT(
+-----BEGIN CERTIFICATE-----
+MIIFVzCCAz+gAwIBAgINAgPlk28xsBNJiGuiFzANBgkqhkiG9w0BAQwFADBHMQsw
+CQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExMQzEU
+MBIGA1UEAxMLR1RTIFJvb3QgUjEwHhcNMTYwNjIyMDAwMDAwWhcNMzYwNjIyMDAw
+MDAwWjBHMQswCQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZp
+Y2VzIExMQzEUMBIGA1UEAxMLR1RTIFJvb3QgUjEwggIiMA0GCSqGSIb3DQEBAQUA
+A4ICDwAwggIKAoICAQC2EQKLHuOhd5s73L+UPreVp0A8of2C+X0yBoJx9vaMf/vo
+27xqLpeXo4xL+Sv2sfnOhB2x+cWX3u+58qPpvBKJXqeqUqv4IyfLpLGcY9vXmX7w
+Cl7raKb0xlpHDU0QM+NOsROjyBhsS+z8CZDfnWQpJSMHobTSPS5g4M/SCYe7zUjw
+TcLCeoiKu7rPWRnWr4+wB7CeMfGCwcDfLqZtbBkOtdh+JhpFAz2weaSUKK0Pfybl
+qAj+lug8aJRT7oM6iCsVlgmy4HqMLnXWnOunVmSPlk9orj2XwoSPwLxAwAtcvfaH
+szVsrBhQf4TgTM2S0yDpM7xSma8ytSmzJSq0SPly4cpk9+aCEI3oncKKiPo4Zor8
+Y/kB+Xj9e1x3+naH+uzfsQ55lVe0vSbv1gHR6xYKu44LtcXFilWr06zqkUspzBmk
+MiVOKvFlRNACzqrOSbTqn3yDsEB750Orp2yjj32JgfpMpf/VjsPOS+C12LOORc92
+wO1AK/1TD7Cn1TsNsYqiA94xrcx36m97PtbfkSIS5r762DL8EGMUUXLeXdYWk70p
+aDPvOmbsB4om3xPXV2V4J95eSRQAogB/mqghtqmxlbCluQ0WEdrHbEg8QOB+DVrN
+VjzRlwW5y0vtOUucxD/SVRNuJLDWcfr0wbrM7Rv1/oFB2ACYPTrIrnqYNxgFlQID
+AQABo0IwQDAOBgNVHQ8BAf8EBAMCAYYwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4E
+FgQU5K8rJnEaK0gnhS9SZizv8IkTcT4wDQYJKoZIhvcNAQEMBQADggIBAJ+qQibb
+C5u+/x6Wki4+omVKapi6Ist9wTrYggoGxval3sBOh2Z5ofmmWJyq+bXmYOfg6LEe
+QkEzCzc9zolwFcq1JKjPa7XSQCGYzyI0zzvFIoTgxQ6KfF2I5DUkzps+GlQebtuy
+h6f88/qBVRRiClmpIgUxPoLW7ttXNLwzldMXG+gnoot7TiYaelpkttGsN/H9oPM4
+7HLwEXWdyzRSjeZ2axfG34arJ45JK3VmgRAhpuo+9K4l/3wV3s6MJT/KYnAK9y8J
+ZgfIPxz88NtFMN9iiMG1D53Dn0reWVlHxYciNuaCp+0KueIHoI17eko8cdLiA6Ef
+MgfdG+RCzgwARWGAtQsgWSl4vflVy2PFPEz0tv/bal8xa5meLMFrUKTX5hgUvYU/
+Z6tGn6D/Qqc6f1zLXbBwHSs09dR2CQzreExZBfMzQsNhFRAbd03OIozUhfJFfbdT
+6u9AWpQKXCBfTkBdYiJ23//OYb2MI3jSNwLgjt7RETeJ9r/tSQdirpLsQBqvFAnZ
+0E6yove+7u7Y/9waLd64NnHi/Hm3lCXRSHNboTXns5lndcEZOitHTtNCjv0xyBZm
+2tIMPNuzjsmhDYAPexZ3FL//2wmUspO8IFgV6dtxQ/PeEMMA3KgqlbbC1j+Qa3bb
+bP6MvPJwNQzcmRk13NfIRmPVNnGuV/u3gm3c
 -----END CERTIFICATE-----
 )CERT";
 
@@ -146,37 +183,146 @@ void setClock() {
   LOG_DEBUG_FMT("System clock set: %s", timeStr ? timeStr : "n/a");
 }
 
+// Scans for nearby access points and writes the Geolocation API request body
+// into buf, using the strongest Network::GEO_MAX_ACCESS_POINTS of them.
+// Returns the number of access points included.
+static int buildGeolocationBody(char *buf, size_t bufSize) {
+  // Synchronous scan: blocks for ~2 s, but yields to the SDK internally while
+  // it waits for the scan-done callback, so it does not starve the watchdog.
+  int found = WiFi.scanNetworks(false, false);
+  LOG_DEBUG_FMT("WiFi scan found %d networks", found);
+
+  // Indices of the strongest networks, kept sorted by RSSI (strongest first).
+  int top[Network::GEO_MAX_ACCESS_POINTS];
+  int topCount = 0;
+  for (int i = 0; i < found; i++) {
+    // Google's documented opt-out: APs whose SSID ends in "_nomap" must not
+    // be sent to location services.
+    if (WiFi.SSID(i).endsWith(F("_nomap"))) {
+      continue;
+    }
+    int rssi = WiFi.RSSI(i);
+    int pos = topCount;
+    while (pos > 0 && WiFi.RSSI(top[pos - 1]) < rssi) {
+      pos--;
+    }
+    if (pos >= Network::GEO_MAX_ACCESS_POINTS) {
+      continue;
+    }
+    int last = (topCount < Network::GEO_MAX_ACCESS_POINTS) ? topCount++ : topCount - 1;
+    for (int j = last; j > pos; j--) {
+      top[j] = top[j - 1];
+    }
+    top[pos] = i;
+  }
+
+  size_t len = snprintf(buf, bufSize, "{\"considerIP\":false,\"wifiAccessPoints\":[");
+  for (int k = 0; k < topCount && len < bufSize; k++) {
+    const uint8_t *b = WiFi.BSSID(top[k]);
+    len += snprintf(buf + len, bufSize - len,
+                    "%s{\"macAddress\":\"%02X:%02X:%02X:%02X:%02X:%02X\","
+                    "\"signalStrength\":%d,\"channel\":%d}",
+                    k ? "," : "", b[0], b[1], b[2], b[3], b[4], b[5],
+                    WiFi.RSSI(top[k]), WiFi.channel(top[k]));
+  }
+  if (len < bufSize) {
+    snprintf(buf + len, bufSize - len, "]}");
+  }
+
+  WiFi.scanDelete(); // Free the scan results before the TLS allocations
+  return topCount;
+}
+
 // Get location via Google API using WiFi data. Returns true on success.
+//
+// Replaces the WifiLocation library, whose internal WiFiClientSecure could
+// not be configured from outside: it used BearSSL's default 16 KB receive
+// buffer together with a trust anchor (the exact allocation burst that throws
+// OOM, see Buffer::TLS_RX_SIZE), built the request through repeated String
+// concatenation, and kept its client alive past its local trust anchor.
 bool getLocationAPI(const String &ip) {
   LOG_INFO_F("Fetching location via Google Geolocation API...");
 
+  // Scan before any TLS allocation, and keep the body off the ~4 KB stack.
+  std::unique_ptr<char[]> body(new (std::nothrow) char[Buffer::GEO_BODY_SIZE]);
+  if (!body) {
+    LOG_ERROR_F("Out of memory for geolocation request body");
+    return false;
+  }
+  int apCount = buildGeolocationBody(body.get(), Buffer::GEO_BODY_SIZE);
+  if (apCount < 2) {
+    // Google needs at least two access points to resolve a WiFi location.
+    LOG_WARNING_FMT("Only %d usable access points, skipping geolocation", apCount);
+    return false;
+  }
+  LOG_VERBOSE_FMT("Geolocation request: %s", body.get());
+
+  // BearSSL needs a real system clock to validate the certificate's
+  // notBefore/notAfter dates; this is a no-op once NTP has already synced.
   setClock();
 
-  // This does a blocking WiFi scan and then a TLS handshake inside the library,
-  // so it is the longest single stall in the cycle — but it only runs when the
-  // external IP changes. 160 MHz is what keeps it under the watchdog.
-  WifiLocation location(googleApiKey);
-  location_t loc = location.getGeoFromWiFi();
-  String status = location.wlStatusStr(location.getStatus());
+  char url[Buffer::PATH_BUFFER_SIZE];
+  snprintf(url, sizeof(url),
+           "https://www.googleapis.com/geolocation/v1/geolocate?key=%s",
+           googleApiKey);
 
-  if (!status.equals("OK")) {
-    LOG_ERROR_FMT("Google Geolocation API returned status: %s", status.c_str());
+  // rootCA is declared before client so that client is destroyed first — the
+  // client must never outlive the trust anchors it points at.
+  BearSSL::X509List rootCA(GTS_ROOT_R1);
+  rootCA.append(GTS_ROOT_R4);
+  BearSSL::WiFiClientSecure client;
+  client.setTrustAnchors(&rootCA);
+  client.setBufferSizes(Buffer::TLS_RX_SIZE_GEOLOCATION, Buffer::TLS_TX_SIZE);
+  HTTPClient http;
+
+  if (!http.begin(client, url)) {
+    LOG_ERROR_F("Failed to begin geolocation HTTP connection");
+    return false;
+  }
+  http.addHeader(F("Content-Type"), F("application/json"));
+
+  // No session cache: this runs at most once per boot (plus hourly retries
+  // while it keeps failing), so a ticket would always have expired.
+  int httpCode = http.POST(reinterpret_cast<uint8_t *>(body.get()),
+                           strlen(body.get()));
+  body.reset(); // Request sent; release the buffer before parsing
+
+  if (httpCode != HTTP_CODE_OK) {
+    if (httpCode < 0) {
+      char sslErr[80] = {0};
+      int sslCode = client.getLastSSLError(sslErr, sizeof(sslErr));
+      LOG_ERROR_FMT("Geolocation request failed (code %d): SSL error %d (%s)",
+                    httpCode, sslCode, sslErr);
+    } else {
+      LOG_ERROR_FMT("Geolocation API HTTP error: %d", httpCode);
+    }
+    http.end();
     return false;
   }
 
-  latitude = loc.lat;
-  longitude = loc.lon;
+  String payload = http.getString();
+  http.end();
+
+  JsonDocument filter;
+  filter["location"]["lat"] = true;
+  filter["location"]["lng"] = true;
+  filter["accuracy"] = true;
+
+  JsonDocument doc;
+  DeserializationError error =
+      deserializeJson(doc, payload, DeserializationOption::Filter(filter));
+  if (error || !doc["location"]["lat"].is<float>() ||
+      !doc["location"]["lng"].is<float>()) {
+    LOG_ERROR_FMT("Geolocation response not usable: %s",
+                  error ? error.c_str() : "missing location");
+    return false;
+  }
+
+  latitude = doc["location"]["lat"];
+  longitude = doc["location"]["lng"];
 
   LOG_INFO_FMT("Location updated: lat=%.7f, lon=%.7f", latitude, longitude);
-  LOG_DEBUG_FMT("Location accuracy: %u meters", loc.accuracy);
-  // Guarded explicitly: LOG_*_FMT arguments are evaluated at the call site even
-  // when the level is disabled, and getSurroundingWiFiJson() is not a getter —
-  // it runs a second blocking WiFi.scanNetworks() and builds a multi-KB String.
-  // Unguarded, that cost was paid on every location fetch at LOG_LEVEL_NONE.
-  if (Logger::getInstance().getLogLevel() >= LOG_LEVEL_VERBOSE) {
-    LOG_VERBOSE_FMT("WiFi scan data: %s",
-                    location.getSurroundingWiFiJson().c_str());
-  }
+  LOG_DEBUG_FMT("Location accuracy: %.0f meters", (double)doc["accuracy"]);
 
   config.latitude = latitude;
   config.longitude = longitude;
@@ -195,7 +341,7 @@ String getIp() {
   String payload;
   // rootCA is declared before client so that client is destroyed first — the
   // client must never outlive the trust anchors it points at.
-  BearSSL::X509List rootCA(IPIFY_ROOT_CA);
+  BearSSL::X509List rootCA(GTS_ROOT_R4);
   BearSSL::WiFiClientSecure client;
   client.setTrustAnchors(&rootCA);
   client.setBufferSizes(Buffer::TLS_RX_SIZE, Buffer::TLS_TX_SIZE);
