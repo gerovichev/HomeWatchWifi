@@ -2,6 +2,7 @@
 #define WEATHER_MANAGER_H
 
 #include <Arduino.h>
+#include "data_freshness.h"
 
 class WeatherManager {
 public:
@@ -23,6 +24,11 @@ private:
     int pressure;
     unsigned int main_ext_humidity;
     String description_weather;
+    DataFreshness freshness; // Last successful readWeather()
+
+    // True when there is weather data worth drawing; otherwise skips the
+    // current display slot and returns false.
+    bool hasFreshData() const;
 };
 
 #endif // WEATHER_MANAGER_H

@@ -30,35 +30,42 @@ CurrencyManager::CurrencyManager()
 }
 
 void CurrencyManager::initialize() {
+  // A failed fetch keeps the previous rate; DataFreshness decides how long it
+  // may still be shown (see Timing::DATA_MAX_AGE_MS).
   if (float tmpDataUSD = readCurrency(pathCurrencyUSD); tmpDataUSD > 0) {
     dataUSDValue = tmpDataUSD;
+    usdFreshness.markUpdated();
   }
 
   yield(); // Allow system tasks
 
   if (float tmpDataEUR = readCurrency(pathCurrencyEUR); tmpDataEUR > 0) {
     dataEURValue = tmpDataEUR;
+    eurFreshness.markUpdated();
   }
 
   yield();
 
   if (float tmpDataBTC = readCurrency(pathCryptoBTC); tmpDataBTC > 0) {
     dataBTCValue = tmpDataBTC;
+    btcFreshness.markUpdated();
   }
 }
 
+// Bug fix #8: when data hasn't loaded yet, skip the slot so the display
+// advances immediately instead of freezing on blank content. The same skip now
+// also covers a rate whose fetches have kept failing past DATA_MAX_AGE_MS, so
+// an outdated rate is never shown as current.
 void CurrencyManager::displayUSDToScreen() {
-  if (dataUSDValue > 0) {
+  if (usdFreshness.isFresh()) {
     drawString(F("$ ") + String(dataUSDValue, 2));
   } else {
-    // Bug fix #8: when data hasn't loaded yet, skip this slot so the display
-    // advances immediately instead of freezing on blank content.
     Clock::getInstance().skipCurrentDisplay();
   }
 }
 
 void CurrencyManager::displayEURToScreen() {
-  if (dataEURValue > 0) {
+  if (eurFreshness.isFresh()) {
     drawString(F("\x84 ") + String(dataEURValue, 2));
   } else {
     Clock::getInstance().skipCurrentDisplay();
@@ -66,7 +73,7 @@ void CurrencyManager::displayEURToScreen() {
 }
 
 void CurrencyManager::displayBTCToScreen() {
-  if (dataBTCValue > 0) {
+  if (btcFreshness.isFresh()) {
     // Code 166 (0xA6) is the bitcoin glyph in CRMrusTxt (fonts.h). Codes
     // below 0xC0 pass through utf2rus() unchanged, like 0x84 for the euro.
     drawString(F("\xA6") + String(dataBTCValue, 0));

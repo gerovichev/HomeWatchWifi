@@ -2,6 +2,7 @@
 #pragma once
 
 #include "global_config.h"
+#include "data_freshness.h"
 #include <ArduinoJson.h>
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecureBearSSL.h>
@@ -25,6 +26,11 @@ private:
   float dataUSDValue;
   float dataEURValue;
   float dataBTCValue;
+
+  // Each rate is fetched separately, so each one goes stale on its own.
+  DataFreshness usdFreshness;
+  DataFreshness eurFreshness;
+  DataFreshness btcFreshness;
 
   // Response parser callback type
   typedef float (*ResponseParser)(const String& payload);

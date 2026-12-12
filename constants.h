@@ -4,6 +4,11 @@
 namespace Timing {
     constexpr int CLOCK_INTERVAL_SEC = 6;
     constexpr int DATA_UPDATE_INTERVAL_SEC = 1200;  // 20 minutes
+    // How long a fetched weather/currency value may be shown after its last
+    // successful fetch (see DataFreshness). Three update cycles: rides out a
+    // couple of transient failures, but an API that stays down stops showing
+    // old data within the hour.
+    constexpr unsigned long DATA_MAX_AGE_MS = 3UL * DATA_UPDATE_INTERVAL_SEC * 1000UL;
     constexpr int HTTP_TIMEOUT_MS = 1500;
     constexpr int HTTP_TIMEOUT_CURRENCY_MS = 3000;
     // Applied via ESPhttpUpdate::setClientTimeout() to every socket read
@@ -49,7 +54,7 @@ namespace Display {
     // adding new items cannot silently overflow the array.
     constexpr int MAX_DISPLAY_SEQUENCE = 28; // Base 22 + DHT 4 + spare 2
     constexpr int INTENSITY_DAY = 2;
-    constexpr int INTENSITY_NIGHT = 0;
+    constexpr int INTENSITY_NIGHT = 1;
     // Local-time day window used for brightness until the first weather fetch
     // has supplied real sunrise/sunset times.
     constexpr int FALLBACK_DAY_START_HOUR = 7;

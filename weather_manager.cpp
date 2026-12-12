@@ -6,6 +6,7 @@
 #include "location_manager.h"
 #include "constants.h"
 #include "logger.h"
+#include "clock.h"
 
 // Root CA for api.openweathermap.org. The site's certificate currently chains
 // through Sectigo intermediates up to this self-signed USERTrust root (valid
@@ -112,9 +113,16 @@ void WeatherManager::readWeather() {
         JsonDocument doc;
         DeserializationError error = deserializeJson(doc, payload);
 
-        // Test if parsing succeeds
-        if (!error) {
-          JsonObject current = doc[F("current")];
+        JsonObject current = doc[F("current")];
+        // A 200 with an unexpected body (error object, schema change) would
+        // otherwise parse "successfully" and read every missing field as 0,
+        // drawing "0°C" / "0mm" as if they were real readings.
+        bool hasReadings = !error && current[F("temp")].is<float>() &&
+                           current[F("feels_like")].is<float>() &&
+                           current[F("pressure")].is<float>() &&
+                           current[F("humidity")].is<float>();
+
+        if (hasReadings) {
           // Bug fix #6: timezone_offset can be negative (e.g. UTC-5 = -18000).
           // Store as int; sunrise/sunset are full epoch values so use unsigned long.
           int timezone_offset = (int)doc[F("timezone_offset")];
@@ -135,12 +143,15 @@ void WeatherManager::readWeather() {
           LOG_DEBUG_FMT("Feels like: %d C", temp_max);
           LOG_DEBUG_FMT("Description: %s", description_weather.c_str());
 
+          freshness.markUpdated();
           success = true;  // Set success flag
           // Bug fix #7: removed redundant `maxAttempts = 1` — the while
           // condition already checks `!success`, so the loop exits correctly.
-        } else {
+        } else if (error) {
           LOG_ERROR_FMT("Weather JSON deserialization failed: %s",
                         error.c_str());
+        } else {
+          LOG_ERROR_F("Weather response is missing current readings");
         }
       } else {
         LOG_WARNING_FMT("Weather API HTTP error: %d", httpCode);
@@ -165,8 +176,20 @@ void WeatherManager::readWeather() {
   }
 }
 
+// Draws nothing and skips the slot when the weather has never loaded or has
+// gone stale (see Timing::DATA_MAX_AGE_MS), so a failing API never leaves an
+// old or zero reading on the display looking current.
+bool WeatherManager::hasFreshData() const {
+  if (freshness.isFresh()) {
+    return true;
+  }
+  Clock::getInstance().skipCurrentDisplay();
+  return false;
+}
+
 // Function to print temperature on the screen
 void WeatherManager::printWeatherToScreen() const{
+  if (!hasFreshData()) return;
   char tape[12];
   snprintf(tape, sizeof(tape), "%d%cC", temperature, getGradValue());
   drawString(String(tape));
@@ -174,6 +197,7 @@ void WeatherManager::printWeatherToScreen() const{
 
 // Function to print feels-like temperature on the screen
 void WeatherManager::printMaxTempToScreen() const{
+  if (!hasFreshData()) return;
   // Very short format to fit on display: "~25°C" (tilde ~ means "feels like")
   char tape[12];
   snprintf(tape, sizeof(tape), "~%d%cC", temp_max, getGradValue());
@@ -182,6 +206,7 @@ void WeatherManager::printMaxTempToScreen() const{
 
 // Function to print pressure on the screen
 void WeatherManager::printPressureToScreen() const{
+  if (!hasFreshData()) return;
   char tape[12];
   snprintf(tape, sizeof(tape), "%dmm", pressure);
   drawString(String(tape));
@@ -189,12 +214,19 @@ void WeatherManager::printPressureToScreen() const{
 
 // Function to print humidity on the screen
 void WeatherManager::printHumidityToScreen() const{
+  if (!hasFreshData()) return;
   char tape[8];
   snprintf(tape, sizeof(tape), "%u%%", main_ext_humidity);
   drawString(String(tape));
 }
 
 // Function to print weather description on the screen
-void WeatherManager::printDescriptionWeatherToScreen() const {  
+void WeatherManager::printDescriptionWeatherToScreen() const {
+  // An empty description would otherwise freeze the slot on a blank matrix.
+  if (description_weather.length() == 0) {
+    Clock::getInstance().skipCurrentDisplay();
+    return;
+  }
+  if (!hasFreshData()) return;
   drawString(description_weather);
 }
