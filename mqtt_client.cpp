@@ -1,6 +1,6 @@
-// File: MQTTClient.cpp
+// File: mqtt_client.cpp
 
-#include "MQTTClient.h"
+#include "mqtt_client.h"
 #include "dht22_manager.h"
 #include "clock.h"
 #include "logger.h"

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "TimeManager.h"
+#include "time_manager.h"
 #include "constants.h"
 #include "currency_manager.h"
 #include "dht22_manager.h"

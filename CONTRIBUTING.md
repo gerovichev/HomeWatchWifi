@@ -52,6 +52,12 @@ Thank you for your interest in contributing to HomeWatchWifi! This document prov
 - Follow existing code patterns
 - Use consistent indentation (2 spaces)
 
+### Naming
+
+- Source files: `snake_case.h` / `snake_case.cpp`, one module per pair (e.g. `weather_manager.h` / `weather_manager.cpp`)
+- Classes: `PascalCase` (e.g. `WeatherManager`)
+- Exceptions kept for practical reasons: `HomeWatchWifi.ino` (must match the sketch folder name), and the gitignored local data files `Secret.cpp` / `BIRTHDAYS.cpp` with the `Secret.h` template (renaming them would require every checkout to rename its private copy and update `.gitignore` in step)
+
 ### Code Comments
 
 - Write comments in English

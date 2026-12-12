@@ -177,7 +177,7 @@ HomeWatchWifi/
 ├── weather_manager.cpp/h  # Weather data handling
 ├── currency_manager.cpp/h # Currency rates handling
 ├── location_manager.cpp/h # Location services
-├── TimeManager.cpp/h      # Time synchronization
+├── time_manager.cpp/h     # Time synchronization
 ├── dht22_manager.cpp/h    # DHT22 sensor management
 ├── led_display.cpp/h      # LED display functions
 ├── logger.cpp/h           # Logging system
@@ -186,9 +186,9 @@ HomeWatchWifi/
 ├── device_state.cpp/h     # Device state management
 ├── constants.h            # Centralized constants
 ├── global_config.cpp/h    # Global configuration
-├── WiFiSetup.cpp/h        # WiFi setup
-├── OTAUpdate.cpp/h        # OTA updates
-├── MQTTClient.cpp/h       # MQTT client
+├── wifi_setup.cpp/h       # WiFi setup
+├── ota_update.cpp/h       # OTA updates
+├── mqtt_client.cpp/h      # MQTT client
 ├── root_certs.cpp/h       # Pinned root CA certificates for TLS validation
 └── fonts.h                # Font definitions
 ```

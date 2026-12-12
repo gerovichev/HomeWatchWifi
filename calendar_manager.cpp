@@ -1,6 +1,6 @@
 #include "calendar_manager.h"
 #include "logger.h"
-#include "TimeManager.h"
+#include "time_manager.h"
 #include "global_config.h"
 #include "led_display.h"
 #include "device_state.h"

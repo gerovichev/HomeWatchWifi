@@ -231,11 +231,11 @@ Most files have already been updated to use the new logger:
 - ✅ main_process.cpp
 - ✅ global_config.cpp
 - ✅ weather_manager.cpp
-- ✅ TimeManager.cpp
+- ✅ time_manager.cpp
 - ✅ location_manager.cpp
-- ✅ WiFiSetup.cpp
-- ✅ OTAUpdate.cpp
-- ✅ MQTTClient.cpp
+- ✅ wifi_setup.cpp
+- ✅ ota_update.cpp
+- ✅ mqtt_client.cpp
 - ✅ clock.cpp
 
 To migrate other files:

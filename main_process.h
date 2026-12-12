@@ -2,15 +2,15 @@
 
 #include "global_config.h"
 #include "led_display.h"
-#include "WiFiSetup.h"
+#include "wifi_setup.h"
 #include "location_manager.h"
-#include "TimeManager.h"
+#include "time_manager.h"
 #include "dht22_manager.h"
 #include "weather_manager.h"
-#include "OTAUpdate.h"
+#include "ota_update.h"
 #include "clock.h"
 #include <Ticker.h>
-#include "MQTTClient.h"
+#include "mqtt_client.h"
 #include "constants.h"
 
 extern Ticker updateDataTicker;

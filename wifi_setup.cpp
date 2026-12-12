@@ -1,4 +1,4 @@
-#include "WiFiSetup.h"
+#include "wifi_setup.h"
 
 #include "Secret.h"
 #include "constants.h"

@@ -1,4 +1,4 @@
-// File: MQTTClient.h
+// File: mqtt_client.h
 
 #pragma once
 
