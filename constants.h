@@ -54,7 +54,7 @@ namespace Display {
     // adding new items cannot silently overflow the array.
     constexpr int MAX_DISPLAY_SEQUENCE = 28; // Base 22 + DHT 4 + spare 2
     constexpr int INTENSITY_DAY = 2;
-    constexpr int INTENSITY_NIGHT = 1;
+    constexpr int INTENSITY_NIGHT = 0;
     // Local-time day window used for brightness until the first weather fetch
     // has supplied real sunrise/sunset times.
     constexpr int FALLBACK_DAY_START_HOUR = 7;
