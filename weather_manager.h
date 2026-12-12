@@ -21,7 +21,6 @@ private:
     int temperature;
     int temp_max;
     int pressure;
-    unsigned int humidity;
     unsigned int main_ext_humidity;
     String description_weather;
 };

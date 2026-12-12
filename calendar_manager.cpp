@@ -4,7 +4,6 @@
 #include "global_config.h"
 #include "led_display.h"
 #include "device_state.h"
-#include <TimeLib.h>
 #include "clock.h"
 
 CalendarManager::CalendarManager() {
@@ -39,7 +38,7 @@ void CalendarManager::findNextEvent() {
         return;
     }
     
-    time_t now = timeClient.getEpochTime();
+    time_t now = localEpoch();
     if (now < 946684800) {
         return; // Time not synchronized
     }
@@ -118,7 +117,7 @@ void CalendarManager::findNextEvent() {
         }
         
         // Calculate event start time
-        struct tm eventStartTm = {0};
+        struct tm eventStartTm = {};
         if (event->month > currentMonth || 
             (event->month == currentMonth && event->day > currentDay) ||
             (isToday && !isPastToday)) {
@@ -233,7 +232,7 @@ bool CalendarManager::isEventActiveNow() const {
         return false;
     }
     
-    time_t now = timeClient.getEpochTime();
+    time_t now = localEpoch();
     return (now >= nextEventStartTime && now <= nextEventEndTime);
 }
 
@@ -242,7 +241,7 @@ void CalendarManager::printNextEventToScreen() {
     // The event is otherwise only recomputed once a day, so after a timed
     // event ended it kept being shown for the rest of the day and hid any later
     // event on the same date. Move on as soon as the current one is over.
-    if (hasEvent && timeClient.getEpochTime() > nextEventEndTime) {
+    if (hasEvent && localEpoch() > nextEventEndTime) {
         LOG_DEBUG_F("Calendar event ended, looking for the next one");
         findNextEvent();
     }
@@ -254,7 +253,7 @@ void CalendarManager::printNextEventToScreen() {
     }
 
     // Check if event is today - only show events on the day of the event
-    time_t now = timeClient.getEpochTime();
+    time_t now = localEpoch();
     // Bug fix #1: gmtime() returns a shared static buffer; use gmtime_r() with
     // separate stack structs so the two calls don't overwrite each other.
     struct tm timeinfo_now, timeinfo_event;
@@ -376,7 +375,7 @@ bool CalendarManager::shouldUpdateToday() const {
         return true;
     }
 
-    time_t now = timeClient.getEpochTime();
+    time_t now = localEpoch();
     if (now < 946684800) {
         LOG_DEBUG_F("Time not synchronized, will update calendar when time is available");
         return true;
@@ -393,7 +392,7 @@ bool CalendarManager::shouldUpdateToday() const {
 
 // Mark calendar as updated for today
 void CalendarManager::markUpdated() {
-    time_t now = timeClient.getEpochTime();
+    time_t now = localEpoch();
     if (now < 946684800) {
         LOG_WARNING_F("Time not synchronized, cannot mark calendar as updated");
         return;

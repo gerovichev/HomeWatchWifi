@@ -48,7 +48,6 @@ namespace Display {
     // Bug fix #2: use this constant to size displaySequence[] in clock.h so
     // adding new items cannot silently overflow the array.
     constexpr int MAX_DISPLAY_SEQUENCE = 28; // Base 22 + DHT 4 + spare 2
-    constexpr int DISPLAY_CYCLE_LENGTH = 21; // Kept for reference; prefer MAX_DISPLAY_SEQUENCE
     constexpr int INTENSITY_DAY = 2;
     constexpr int INTENSITY_NIGHT = 0;
     // Local-time day window used for brightness until the first weather fetch
@@ -60,8 +59,6 @@ namespace Display {
 // Buffer sizes
 namespace Buffer {
     constexpr size_t LED_BUFFER_SIZE = 128;
-    constexpr size_t JSON_WEATHER_SIZE = 1024;
-    constexpr size_t JSON_LOCATION_SIZE = 256;
     constexpr size_t PATH_BUFFER_SIZE = 512;
     constexpr size_t TIME_STRING_SIZE = 20;
     constexpr size_t TEMP_STRING_SIZE = 8;
@@ -96,12 +93,10 @@ namespace Buffer {
 // Sensor constants
 namespace Sensor {
     constexpr int DHT_PIN = 12;
-    constexpr float HUMIDITY_DELTA_DEFAULT = 0.00;
 }
 
 // Network constants
 namespace Network {
-    constexpr int WIFI_RECONNECT_ATTEMPTS = 20;
     constexpr int WIFI_INIT_RETRY_ATTEMPTS = 10;  // Number of connection attempts at startup
     constexpr unsigned long WIFI_INIT_RETRY_DELAY_MS = 5000;  // Delay between attempts (5 seconds)
     constexpr unsigned long WIFI_INIT_SINGLE_ATTEMPT_TIMEOUT_MS = 15000;  // Timeout for a single attempt (15 seconds)

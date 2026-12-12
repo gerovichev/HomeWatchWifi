@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ArduinoOTA.h>
+#include <ESP8266WiFi.h>
 #include "Secret.h"
 #include "led_display.h"
 #include "logger.h"
@@ -26,10 +26,7 @@ extern String macAddrSt;
 
 const char* getDayOfWeek(int day);
 extern boolean IS_DHT_CONNECTED;
-extern bool isWebClientNeeded;
-extern boolean isReadWeather;
 
 void initPerDevice();
-String getNumberWithZerro(int dig);
 void drawString(const String& tape);
 char getGradValue();

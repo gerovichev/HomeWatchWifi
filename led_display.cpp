@@ -187,10 +187,8 @@ void matrixSetup() {
   // Small delay to ensure display is ready
   delay(100);
 
-  // Display "MAX7201" immediately at startup with points
   M.displayReset();
   M.displayClear();
-  // M.displayText("MAX7201", PA_CENTER, 0, 0, PA_PRINT, PA_NO_EFFECT);
 
   // Allow display to stabilize and show the text
   delay(200);
@@ -202,31 +200,21 @@ void matrixSetup() {
   }
 }
 
-// Prints the given text on the LED display
+// Shows short status text at once, without scrolling, for callers that cannot
+// pump displayAnimate() (the OTA callbacks run inside ESPhttpUpdate.update()).
+// The matrix fits about 5 characters; longer text is clipped, so use
+// displayTextInSetup() for anything that must be read in full. This used to
+// scroll by hand at 250 ms per character, stalling the OTA download.
 void printText(const String& text) {
   LOG_DEBUG_FMT("Printing text: %s", text.c_str());
-  // static, not stack: M.print() does not block until the text is drawn
-  // (MD_Parola::write() loops `while (displayAnimate())`, which exits at once),
-  // so Parola keeps pointing at this buffer after we return.
+  // static, not stack: Parola keeps a pointer to the text instead of copying
+  // it. displayText() is called directly because M.print() goes through
+  // Print::print() -> MD_Parola::write(buffer, size), which animates a heap
+  // copy and then frees it, leaving Parola pointing at freed memory.
   static char dataText[Buffer::LED_BUFFER_SIZE];
-  String converted = utf2rus(text);
-  snprintf(dataText, sizeof(dataText), "     %s", converted.c_str());
+  strlcpy(dataText, utf2rus(text).c_str(), sizeof(dataText));
 
-  // Bug fix #11: 5 spaces are prepended, so subtract 5 (was 6, off by one).
-  int textLength = (int)strlen(dataText) - 5;
-  if (textLength < 0) {
-    textLength = 0;
-  }
-
-  if (textLength > 5) {
-    for (int i = 0; i < textLength; i++) {
-      M.print(&dataText[i]);
-      // Use yield() instead of delay() to allow other tasks to run
-      // Small delay is acceptable here for display animation
-      yield();
-      delay(250); // Keep delay for display timing, but allow yield
-    }
-  } else {
-    M.print(&dataText[5]);
-  }
+  textPosition_t align = (strlen(dataText) > 5) ? PA_LEFT : PA_CENTER;
+  M.displayText(dataText, align, 0, 0, PA_PRINT, PA_NO_EFFECT);
+  M.displayAnimate(); // PA_PRINT draws on the first call
 }

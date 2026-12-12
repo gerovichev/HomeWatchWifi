@@ -6,16 +6,12 @@
 #include "dht22_manager.h"
 #include "weather_manager.h"
 #include "calendar_manager.h"
-#include <Ticker.h>
-
-// TIMER_INTERVAL_MS and DISPLAY_CYCLE_LENGTH moved to constants.h
 
 class Clock {
 public:
   static Clock &getInstance(); // Singleton access to instance
 
   void init();
-  void detach();
   void loop();
   void checkMinuteChange(); // Public method to check for minute change
   void skipCurrentDisplay(); // Skip current display item and force immediate transition
@@ -56,7 +52,6 @@ private:
   int currentDisplayIndex = 0;
   int lastDisplayedMinute = -1;     // Track last displayed minute
   unsigned long lastChangeTime = 0; // Track when last display change happened
-  bool isTransitioning = false;     // Track if we are in transition
 
   WeatherManager weatherManager;
   CurrencyManager currencyManager;
@@ -72,5 +67,4 @@ private:
 
 // Initialize clock process functions
 void init_clock_process();
-void detachInterrupt_clock_process();
 void clock_loop();

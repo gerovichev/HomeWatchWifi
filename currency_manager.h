@@ -32,9 +32,8 @@ private:
   // Unified HTTP fetch with retry logic — eliminates ~180 lines of duplication
   float fetchWithRetry(const char* path, const char* token, ResponseParser parser);
 
-  // Convenience wrappers
+  // Convenience wrapper
   float readCurrency(const char* path);
-  float readCrypto(const char* path);
 
   // Response parsers
   static float parseCurrencyResponse(const String& payload);

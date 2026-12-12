@@ -8,7 +8,7 @@ String lang_weather;
 unsigned long sunrise;
 unsigned long sunset;
 
-String version_prg = "261016";
+String version_prg = "261212";
 char grad = '\x60';
 
 float humidity_delta = 0.00;
@@ -24,8 +24,6 @@ String nameofWatch;
 String macAddrSt;
 
 boolean IS_DHT_CONNECTED = false;
-bool isWebClientNeeded = true;
-boolean isReadWeather = true;
 
 // Function to return the degree character based on the language
 char getGradValue() {
@@ -46,8 +44,6 @@ void initPerDevice() {
     lang_weather = config->lang_weather;
     hostname_m = config->hostname_m;
     IS_DHT_CONNECTED = config->IS_DHT_CONNECTED;
-    isWebClientNeeded = config->isWebClientNeeded;
-    isReadWeather = config->isReadWeather;
     humidity_delta = config->humidity_delta;
     nameofWatch = config->nameofWatch;
     isOTAreq = config->isOTAreq;
@@ -68,8 +64,6 @@ void initPerDevice() {
     lang_weather = "en";
     hostname_m = "ESP_Unknown";
     IS_DHT_CONNECTED = false;
-    isWebClientNeeded = true;
-    isReadWeather = true;
     nameofWatch = "New";
     
     LOG_WARNING_F("MAC address not found in config, using defaults");
@@ -91,11 +85,6 @@ const char* getDayOfWeek(int day) {
   } else {
     return daysEn[day];
   }
-}
-
-// Function to get a two-digit number as a string (with leading zero if necessary)
-String getNumberWithZerro(int dig) {
-    return (dig < 10) ? "0" + String(dig, DEC) : String(dig, DEC);
 }
 
 // Wrapper function for drawing text on the display

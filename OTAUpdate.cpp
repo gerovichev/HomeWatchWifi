@@ -26,12 +26,12 @@ void update_started() {
   // (in update_error()) can be compared against a known-good starting point.
   LOG_INFO_FMT("OTA start: RSSI %d dBm, heap %u free, %u largest block",
                WiFi.RSSI(), ESP.getFreeHeap(), ESP.getMaxFreeBlockSize());
-  printText(F("Update"));
+  printText(F("OTA")); // Fits the matrix; replaced by "0 %" at once
 }
 
 void update_finished() {
   LOG_INFO_F("OTA update process finished");
-  printText(F("Restart"));
+  printText(F("Done")); // printText() clips past ~5 characters
 }
 
 void update_progress(int cur, int total) {

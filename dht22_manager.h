@@ -2,9 +2,9 @@
 
 #include <DHT_U.h>
 #include "global_config.h"
+#include "constants.h"
 
-// Pin and sensor type definitions
-#define DHTPIN 12      // Pin which is connected to the DHT sensor.
+// Sensor type; the pin is Sensor::DHT_PIN in constants.h
 #define DHTTYPE DHT22  // DHT 22 (AM2302)
 
 

@@ -18,10 +18,6 @@ void Logger::setLogLevel(LogLevel level) {
     logLevel = level;
 }
 
-LogLevel Logger::getLogLevel() const {
-    return logLevel;
-}
-
 const char* Logger::getLevelString(LogLevel level) {
     switch (level) {
         case LOG_LEVEL_ERROR:   return "[ERROR]  ";

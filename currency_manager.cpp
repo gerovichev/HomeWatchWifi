@@ -42,7 +42,7 @@ void CurrencyManager::initialize() {
 
   yield();
 
-  if (float tmpDataBTC = readCrypto(pathCryptoBTC); tmpDataBTC > 0) {
+  if (float tmpDataBTC = readCurrency(pathCryptoBTC); tmpDataBTC > 0) {
     dataBTCValue = tmpDataBTC;
   }
 }
@@ -232,13 +232,9 @@ float CurrencyManager::parseCurrencyResponse(const String& payload) {
     return doc[F("state")];
 }
 
-// Convenience wrappers that use the unified fetchWithRetry
+// Convenience wrapper that uses the unified fetchWithRetry. USD, EUR and BTC
+// are all Home Assistant states behind the same token.
 float CurrencyManager::readCurrency(const char* path) {
     LOG_DEBUG_F("Fetching currency data...");
-    return fetchWithRetry(path, bearerTokenCurrency, parseCurrencyResponse);
-}
-
-float CurrencyManager::readCrypto(const char* path) {
-    LOG_DEBUG_F("Fetching crypto data...");
     return fetchWithRetry(path, bearerTokenCurrency, parseCurrencyResponse);
 }

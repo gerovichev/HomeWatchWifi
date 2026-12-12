@@ -9,8 +9,7 @@
 // Helper to log WiFi connection details — avoids duplicating 8 log lines
 static void logConnectionInfo() {
   String connectedSSID = WiFi.SSID();
-  printText(connectedSSID);
-  delay(2000); // Show SSID for 2 seconds
+  displayTextInSetup(connectedSSID); // Scrolls once, capped at 5 s
 
   LOG_INFO_F("WiFi connected successfully!");
   LOG_INFO_FMT("  SSID: %s", connectedSSID.c_str());
@@ -125,7 +124,7 @@ void WIFISetup::wifi_init() {
       LOG_WARNING_F(
           "WiFi connection failed with saved credentials after max attempts");
       LOG_INFO_F("Starting AP mode for reconfiguration...");
-      printText(F("WIFI AP"));
+      displayTextInSetup(F("WIFI AP"));
     }
   } else {
     // No saved credentials - use WiFiManager for initial setup
@@ -160,8 +159,7 @@ void WIFISetup::wifi_init() {
   if (!res) {
     LOG_ERROR_F("Failed to connect to WiFi or configuration timeout reached");
     LOG_WARNING_F("Device will restart to retry connecting to saved networks.");
-    printText(F("WiFi FAIL"));
-    delay(3000);
+    displayTextInSetup(F("WiFi FAIL")); // Returns once it has scrolled
     ESP.restart();
   } else {
     // Stop the configuration web portal
@@ -171,39 +169,5 @@ void WIFISetup::wifi_init() {
     WiFi.setAutoReconnect(true);
     WiFi.persistent(false);
     logConnectionInfo();
-  }
-}
-
-// Function to reset saved WiFi credentials
-void WIFISetup::wifi_reset() {
-  LOG_WARNING_F("Resetting WiFi credentials...");
-  LOG_WARNING_FMT("Current SSID: %s will be forgotten", WiFi.SSID().c_str());
-
-  WiFiManager wifiManager;
-
-  // Reset saved WiFi credentials
-  wifiManager.resetSettings();
-  LOG_INFO_F("WiFi credentials reset successfully");
-  LOG_INFO_F("Device will need to be reconfigured on next boot");
-}
-
-// Check if WiFi is connected
-bool WIFISetup::isConnected() { return WiFi.status() == WL_CONNECTED; }
-
-// Get WiFi status as a readable string
-String WIFISetup::getStatusString() {
-  switch (WiFi.status()) {
-  case WL_CONNECTED:
-    return "Connected";
-  case WL_NO_SSID_AVAIL:
-    return "SSID not available";
-  case WL_CONNECT_FAILED:
-    return "Connection failed";
-  case WL_IDLE_STATUS:
-    return "Idle";
-  case WL_DISCONNECTED:
-    return "Disconnected";
-  default:
-    return "Unknown (" + String(WiFi.status()) + ")";
   }
 }

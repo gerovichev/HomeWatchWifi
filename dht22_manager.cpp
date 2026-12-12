@@ -5,7 +5,7 @@
 // not file-scope globals. Member initialisation is done in the constructor below.
 
 Dht22_manager::Dht22_manager()
-    : DHT_Unified(DHTPIN, DHTTYPE), homeTemp(0.0f), homeHumidity(0.0f) {}
+    : DHT_Unified(Sensor::DHT_PIN, DHTTYPE), homeTemp(0.0f), homeHumidity(0.0f) {}
 
 // Function to initialize the DHT22 sensor and set home temperature
 void Dht22_manager::dht22Start() {

@@ -27,8 +27,6 @@ struct DeviceConfig {
   const char* lang_weather;
   const char* hostname_m;
   bool IS_DHT_CONNECTED;
-  bool isWebClientNeeded;
-  bool isReadWeather;
   double humidity_delta;
   const char* nameofWatch;
   bool isOTAreq;
@@ -49,8 +47,5 @@ extern const DeviceConfigEntry deviceConfigs[];
 
 // Function to find config by MAC address, returns nullptr if not found
 const DeviceConfig* findDeviceConfig(const String& mac);
-
-// Function declarations
-void setDeviceConfig();
 
 #endif // SECRET_H

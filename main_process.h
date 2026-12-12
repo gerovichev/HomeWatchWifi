@@ -13,14 +13,11 @@
 #include "MQTTClient.h"
 #include "constants.h"
 
-// TIME_TO_CALL_SERVICES moved to constants.h as Timing::DATA_UPDATE_INTERVAL_SEC
-
 extern Ticker updateDataTicker;
 extern volatile bool isRunWeather;
-//extern WeatherManager weatherManager;
 
 // Function prototypes
-void IRAM_ATTR runAllUpdates();
+void runAllUpdates();
 void setup();
 void fetchWeatherAndCurrency();
 void loop();

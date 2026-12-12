@@ -3,26 +3,26 @@
 #include "logger.h"
 #include "root_certs.h"
 
-WiFiUDP ntpUDP;
-NTPClient timeClient(ntpUDP);
-
-time_t zoneStart;
 time_t zoneEnd;
-time_t timeNow;
 
 int offset;
 String city_name;
-int maxAttemptsTimes = Retry::MAX_ATTEMPTS_TIMEZONE;
+
+// The one clock everything displays: the SNTP-synced system clock (UTC, see
+// setClock()) plus the timezonedb offset. TZ is UTC, so format the result
+// with gmtime_r(), never localtime_r(). This replaced NTPClient (a second NTP
+// client, used for display) and TimeLib (a third clock, used for the minute
+// switch), which each kept their own time from millis().
+time_t localEpoch() { return time(nullptr) + offset; }
 
 
 void getTimezone() {
   LOG_DEBUG_F("Checking timezone...");
 
-  // zoneEnd is a UTC epoch, but timeNow comes from timeClient and already has
-  // the current offset applied. Comparing them directly refreshed hours early
-  // east of UTC (re-fetching every cycle until the real transition) and hours
-  // late west of UTC (showing the wrong time after a DST change).
-  time_t nowUtc = timeNow - offset;
+  // zoneEnd is a UTC epoch, so compare it with the UTC system clock, not
+  // localEpoch(). Comparing against local time refreshed hours early east of
+  // UTC and hours late west of UTC (showing the wrong time after a DST change).
+  time_t nowUtc = time(nullptr);
   LOG_VERBOSE_FMT("Zone end: %lu, Current UTC time: %lu",
                   (unsigned long)zoneEnd, (unsigned long)nowUtc);
 
@@ -59,9 +59,9 @@ void getTimezone() {
   int attempts = 0;
   bool success = false;
 
-  while (attempts < maxAttemptsTimes && !success) {
+  while (attempts < Retry::MAX_ATTEMPTS_TIMEZONE && !success) {
     if (http.begin(client, path)) {
-      LOG_DEBUG_FMT("Timezone API attempt %d/%d", attempts + 1, maxAttemptsTimes);
+      LOG_DEBUG_FMT("Timezone API attempt %d/%d", attempts + 1, Retry::MAX_ATTEMPTS_TIMEZONE);
       // No session cache here: this runs only at DST boundaries (or daily in
       // zones without DST), so any ticket would be long expired by then.
       int httpCode = http.GET();  // Send the request
@@ -74,7 +74,6 @@ void getTimezone() {
         JsonDocument filter;
         filter["status"] = true;
         filter["gmtOffset"] = true;
-        filter["zoneStart"] = true;
         filter["zoneEnd"] = true;
         filter["cityName"] = true;
 
@@ -88,9 +87,7 @@ void getTimezone() {
           const char* status = root["status"];
           if (status != nullptr && strcmp(status, "OK") == 0) {
             offset = (int)root["gmtOffset"];
-            timeClient.setTimeOffset(offset);
 
-            zoneStart = (unsigned long)root["zoneStart"];
             zoneEnd = (unsigned long)root["zoneEnd"];
             if (zoneEnd == 0) {
               // zoneEnd is null for zones without DST transitions. Left at 0,
@@ -131,18 +128,18 @@ void getTimezone() {
 
     if (!success) {
       attempts++;
-      if (attempts < maxAttemptsTimes) {
-        LOG_WARNING_FMT("Retrying timezone request (%d/%d)...", attempts, maxAttemptsTimes);
+      if (attempts < Retry::MAX_ATTEMPTS_TIMEZONE) {
+        LOG_WARNING_FMT("Retrying timezone request (%d/%d)...", attempts, Retry::MAX_ATTEMPTS_TIMEZONE);
         delay(Timing::RETRY_DELAY_MS);
       } else {
-        LOG_ERROR_FMT("Failed to get timezone data after %d attempts", maxAttemptsTimes);    
+        LOG_ERROR_FMT("Failed to get timezone data after %d attempts", Retry::MAX_ATTEMPTS_TIMEZONE);    
       }
     }
   }
 }
 
 void printTimeToScreen() {
-  time_t epochTime = timeClient.getEpochTime();
+  time_t epochTime = localEpoch();
   struct tm tmValue;
   if (gmtime_r(&epochTime, &tmValue) == nullptr) {
     return;
@@ -154,19 +151,27 @@ void printTimeToScreen() {
 }
 
 void printDateToScreen() {
-  time_t epochTime = timeClient.getEpochTime();
+  time_t epochTime = localEpoch();
   // Use re-entrant conversion and a fixed buffer to avoid extra String churn.
   struct tm tmValue;
   if (gmtime_r(&epochTime, &tmValue) == nullptr) {
     return;
   }
   char tape[6];
-  snprintf(tape, sizeof(tape), "%02d/%02d", tmValue.tm_mday, tmValue.tm_mon + 1);
+  // The % 100u bounds each field to two digits for -Wformat-truncation;
+  // mday and mon are already in range.
+  snprintf(tape, sizeof(tape), "%02u/%02u", (unsigned)tmValue.tm_mday % 100u,
+           (unsigned)(tmValue.tm_mon + 1) % 100u);
   drawString(String(tape));
 }
 
 void printDayToScreen() {
-  drawString(String(getDayOfWeek(timeClient.getDay())));
+  time_t epochTime = localEpoch();
+  struct tm tmValue;
+  if (gmtime_r(&epochTime, &tmValue) == nullptr) {
+    return;
+  }
+  drawString(String(getDayOfWeek(tmValue.tm_wday)));
 }
 
 void printCityToScreen() {
@@ -174,11 +179,12 @@ void printCityToScreen() {
 }
 
 void ntp_init() {
-  LOG_INFO_F("Initializing NTP client...");
-  timeClient.begin();
+  LOG_INFO_F("Initializing NTP time...");
+  // Starts SNTP (once per boot) and waits for the first sync. SNTP then
+  // re-syncs in the background (hourly by default), so the update cycle no
+  // longer polls NTP itself.
+  setClock();
   getTimezone();
-  timeClient.update();
-  String currentTime = timeClient.getFormattedTime();
-  LOG_INFO_FMT("NTP synchronized, current time: %s", currentTime.c_str());
+  LOG_INFO_FMT("Local time: %s", formatTime(localEpoch()).c_str());
   printCityToScreen();
 }

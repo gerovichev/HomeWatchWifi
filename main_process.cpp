@@ -4,7 +4,6 @@
 
 #include "constants.h"
 #include <ESP8266WiFi.h>
-#include <TimeLib.h> // For advanced time manipulation
 
 volatile bool isRunWeather = false;
 
@@ -25,8 +24,9 @@ static unsigned long lastLocationCheck = 0;
 constexpr unsigned long LOCATION_CHECK_INTERVAL_MS = 3600000UL; // 1 hour
 constexpr unsigned long WIFI_CHECK_INTERVAL_MS = 60000;  // Check WiFi every 60 seconds
 
-// Timer interrupt handler to trigger weather and currency updates
-void IRAM_ATTR runAllUpdates() { isRunWeather = true; }
+// Ticker callback that triggers the data update cycle. Ticker runs it from
+// the SDK's task context, not an interrupt, so it needs no IRAM_ATTR.
+void runAllUpdates() { isRunWeather = true; }
 
 // Setup function, called once at startup
 void setup() {
@@ -47,6 +47,8 @@ void setup() {
   helloMsg = F("Hello ");
   helloMsg += DeviceState::getInstance().getWatchName();
   displayTextInSetup(helloMsg);
+
+  displayTextInSetup(DeviceState::getInstance().getHostname());
 
   displayTextInSetup(version_prg);
 
@@ -81,15 +83,11 @@ void setup() {
     setup_mqtt(); // Initialize MQTT client
   }
 
-  timeNow = timeClient.getEpochTime(); // Get the current time
-
   // Initialize calendar events
   LOG_INFO_F("Initializing calendar events...");
   Clock::getInstance().getCalendarManager().readCalendarEvents();
 
   isRunWeather = true; // Set flag to trigger weather updates
-
-  // printCityToScreen();  // Display the city
 
   // Set up ticker to call services every configured interval
   updateDataTicker.attach(Timing::DATA_UPDATE_INTERVAL_SEC, runAllUpdates);
@@ -102,9 +100,6 @@ void fetchWeatherAndCurrency() {
   if (isRunWeather) {
     isRunWeather = false;
     LOG_INFO_F("Starting data update cycle...");
-
-    detachInterrupt_clock_process(); // Detach clock interrupt
-    LOG_DEBUG_F("Clock process detached");
 
     if (WiFi.status() == WL_CONNECTED) {
       LOG_DEBUG_F("WiFi connected, updating services...");
@@ -133,12 +128,6 @@ void fetchWeatherAndCurrency() {
         }
       }
 
-      LOG_DEBUG_F("Updating time from NTP...");
-      timeClient.update(); // Update the time from NTP server
-      timeNow = timeClient.getEpochTime();
-      setTime(timeNow);
-      LOG_VERBOSE_FMT("Current epoch time: %lu", (unsigned long)timeNow);
-
       LOG_DEBUG_F("Updating timezone...");
       getTimezone(); // Update timezone info
 
@@ -159,7 +148,7 @@ void fetchWeatherAndCurrency() {
       }
 
       LOG_DEBUG_F("Adjusting display intensity...");
-      setIntensityByTime(timeNow); // Adjust display intensity based on time
+      setIntensityByTime(localEpoch()); // Adjust display intensity based on time
 
       // Fragmentation matters more than raw free space on ESP8266: a falling
       // max-free-block while total free stays flat is what precedes an
@@ -226,7 +215,7 @@ void loop() {
   // the display only when the level actually changes.
   if (currentTime - lastIntensityCheck >= INTENSITY_CHECK_INTERVAL_MS) {
     lastIntensityCheck = currentTime;
-    setIntensityByTime(timeClient.getEpochTime());
+    setIntensityByTime(localEpoch());
   }
 
   if (displayAnimate()) {

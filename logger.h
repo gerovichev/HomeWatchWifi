@@ -19,7 +19,6 @@ public:
     
     void begin(unsigned long baudRate = 115200);
     void setLogLevel(LogLevel level);
-    LogLevel getLogLevel() const;
     // Checked by the LOG_* macros BEFORE their arguments are evaluated.
     bool isEnabled(LogLevel level) const { return isInitialized && level <= logLevel; }
     

@@ -2,7 +2,6 @@
 #include "constants.h"
 #include "global_config.h"
 #include "logger.h"
-#include <TimeLib.h>
 
 // Singleton instance of the Clock class
 Clock &Clock::getInstance() {
@@ -16,13 +15,6 @@ void Clock::init() {
   currentDisplayIndex = 0;  // Reset index
   lastDisplayedMinute = -1; // Initialize minute tracking
   lastChangeTime = millis();
-  isTransitioning = false;
-}
-
-// Detach - no longer needed with millis approach but kept for interface
-// compatibility
-void Clock::detach() {
-  // No timer to detach
 }
 
 // Main loop for handling the clock updates
@@ -126,8 +118,9 @@ void Clock::buildDisplaySequence() {
 
 // Checks for minute change and switches to time display
 void Clock::checkMinuteChange() {
-  // Get current minute using TimeLib (more reliable)
-  int currentMinute = minute();
+  // Same clock printTimeToScreen() reads, so the switch always shows the
+  // new minute.
+  int currentMinute = (int)((localEpoch() / 60) % 60);
 
   // If minute changed and we're not showing time
   if (lastDisplayedMinute != -1 && currentMinute != lastDisplayedMinute) {
@@ -203,9 +196,6 @@ CalendarManager &Clock::getCalendarManager() { return calendarManager; }
 
 // Initialize clock process
 void init_clock_process() { Clock::getInstance().init(); }
-
-// Detach the timer interrupt for the clock process
-void detachInterrupt_clock_process() { Clock::getInstance().detach(); }
 
 // Main clock loop
 void clock_loop() { Clock::getInstance().loop(); }

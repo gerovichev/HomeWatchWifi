@@ -32,7 +32,7 @@ A smart watch project based on ESP8266 with Max72xxPanel LED display that shows 
 - **CLK_PIN**: 14 (D5)
 - **DATA_PIN**: 13 (D7) 
 - **CS_PIN**: 5 (D1)
-- **DHTPIN**: 12 (DHT22 sensor)
+- **DHT pin**: 12 (DHT22 sensor, `Sensor::DHT_PIN` in `constants.h`)
 
 ## Prerequisites
 
@@ -48,11 +48,9 @@ A smart watch project based on ESP8266 with Max72xxPanel LED display that shows 
 - `ArduinoJson` (for JSON parsing)
 - `MD_MAX72XX` (for LED matrix display)
 - `MD_Parola` (for text scrolling on display)
-- `TimeLib` (for time management)
 - `DHT` (for DHT22 sensor)
 - `Ticker` (for periodic tasks)
 - `WiFiManager` (for AP-based WiFi provisioning)
-- `NTPClient` (for NTP time synchronization)
 - `PubSubClient` (for MQTT)
 - `LittleFS` (included with ESP8266 board package)
 - `ESP8266httpUpdate` (included with ESP8266 board package)
@@ -93,7 +91,7 @@ A smart watch project based on ESP8266 with Max72xxPanel LED display that shows 
    // Device configurations as a flat array
    const int DEVICE_CONFIG_COUNT = 1;
    const DeviceConfigEntry deviceConfigs[] = {
-       {"AA:BB:CC:DD:EE:FF", {"en", "ESP_Device1", true, false, true, 0.0, "Device Name", true, 1, false}}
+       {"AA:BB:CC:DD:EE:FF", {"en", "ESP_Device1", true, 0.0, "Device Name", true, 1, false}}
    };
 
    const DeviceConfig* findDeviceConfig(const String& mac) {

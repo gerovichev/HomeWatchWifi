@@ -68,7 +68,6 @@ String ip;
 float latitude = 31.66;
 float longitude = 34.56;
 Config config;
-int maxAttemptsLoc = Retry::MAX_ATTEMPTS_LOCATION;
 
 // Path for configuration file
 const char *filenamecnf = "/config.txt";
@@ -80,8 +79,7 @@ void loadConfiguration() {
 
   File file = LittleFS.open(filenamecnf, "r");
   if (file) {
-    StaticJsonDocument<Buffer::JSON_LOCATION_SIZE>
-        doc; // Location config is small: lat, lon, ip
+    JsonDocument doc; // Location config is small: lat, lon, ip
     DeserializationError error = deserializeJson(doc, file);
 
     if (error) {
@@ -114,8 +112,7 @@ void saveConfiguration() {
     return;
   }
 
-  StaticJsonDocument<Buffer::JSON_LOCATION_SIZE>
-      doc; // Location config is small: lat, lon, ip
+  JsonDocument doc; // Location config is small: lat, lon, ip
   doc["latitude"] = config.latitude;
   doc["longitude"] = config.longitude;
   doc["ip"] = config.ip;
@@ -351,9 +348,9 @@ String getIp() {
   int attempts = 0;
   bool success = false;
 
-  while (attempts < maxAttemptsLoc && !success) {
+  while (attempts < Retry::MAX_ATTEMPTS_LOCATION && !success) {
     if (http.begin(client, path)) {
-      LOG_DEBUG_FMT("IP retrieval attempt %d/%d", attempts + 1, maxAttemptsLoc);
+      LOG_DEBUG_FMT("IP retrieval attempt %d/%d", attempts + 1, Retry::MAX_ATTEMPTS_LOCATION);
       // No session cache here: this runs hourly, far enough apart that the
       // ticket has usually expired, and it is a single request per pass.
       int httpCode = http.GET(); // Send the request
@@ -375,15 +372,15 @@ String getIp() {
 
     if (!success) {
       attempts++;
-      if (attempts < maxAttemptsLoc) {
+      if (attempts < Retry::MAX_ATTEMPTS_LOCATION) {
         LOG_WARNING_FMT("Retrying IP retrieval (%d/%d)...", attempts,
-                        maxAttemptsLoc);
+                        Retry::MAX_ATTEMPTS_LOCATION);
         delay(Timing::RETRY_DELAY_MS);
       } else {
         // No restart here: with no cached location that turned an ipify
         // outage into a boot loop, although the built-in default coordinates
         // are perfectly usable. location_init() handles the empty result.
-        LOG_ERROR_FMT("Failed to get IP after %d attempts.", maxAttemptsLoc);
+        LOG_ERROR_FMT("Failed to get IP after %d attempts.", Retry::MAX_ATTEMPTS_LOCATION);
       }
     }
   }

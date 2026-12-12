@@ -58,9 +58,9 @@ The `esp-exception-decoder` plugin is installed in the IDE and does this inline 
 There is no scheduler. Two independent clocks drive everything:
 
 - **Fast tier** — `loop()` runs continuously, pumping `M.displayAnimate()` (MD_Parola scroll state machine) and advancing `Clock::loop()`. Display items change every `Timing::CLOCK_INTERVAL_SEC` (6 s), tracked with `millis()` deltas, not timers.
-- **Slow tier** — a `Ticker` fires `runAllUpdates()` every `Timing::DATA_UPDATE_INTERVAL_SEC` (1200 s). That ISR only sets `volatile bool isRunWeather`; all actual network I/O happens later in `fetchWeatherAndCurrency()` on the main loop. Do not add work to the ISR.
+- **Slow tier** — a `Ticker` fires `runAllUpdates()` every `Timing::DATA_UPDATE_INTERVAL_SEC` (1200 s). That callback only sets `volatile bool isRunWeather`; all actual network I/O happens later in `fetchWeatherAndCurrency()` on the main loop. Do not add work to the callback (Ticker runs it in the SDK's task context, between `loop()` calls, so it must not block).
 
-`fetchWeatherAndCurrency()` performs a full serialized update pass (OTA check → location, hourly → MQTT connect/publish/disconnect → NTP → timezone → weather → currency → calendar → brightness) and takes many seconds. It calls `detachInterrupt_clock_process()` / `init_clock_process()` around itself, which resets the display sequence back to index 0.
+`fetchWeatherAndCurrency()` performs a full serialized update pass (OTA check → location, hourly → MQTT connect/publish/disconnect → timezone → weather → currency → calendar → brightness) and takes many seconds. It calls `init_clock_process()` when done, which resets the display sequence back to index 0.
 
 ### Display sequence
 
@@ -109,6 +109,10 @@ The ESP8266 core signs and verifies automatically when key files sit in the sket
 - Signing keeps BearSSL's ~6 KB second stack (`stack_thunk`) allocated from boot, since the global `Update` holds a reference. TLS calls allocate it anyway, so peak heap is unchanged; idle free heap drops by ~6 KB.
 - Losing `private.key` means no more OTA updates to signing-enabled devices — they need a USB flash with a new key.
 
+### Time
+
+There is one clock: `localEpoch()` (`TimeManager.cpp`) = the SNTP-synced system clock `time(nullptr)` (UTC) + `offset` from timezonedb. `setClock()` starts SNTP once per boot via `configTime(0, 0, …)`, which also leaves `TZ` at UTC; SNTP then re-syncs itself hourly. Format local time with `gmtime_r()` on `localEpoch()`, never `localtime_r()`, or the offset is applied twice. `zoneEnd` is UTC, so it is compared with `time(nullptr)`. NTPClient and TimeLib were removed — they kept separate millis()-based clocks that could disagree.
+
 ### Logging
 
 `Logger` singleton (`logger.h`) with `LOG_INFO`/`LOG_INFO_F` (flash string)/`LOG_INFO_FMT` (printf-style) macro families at five levels. See LOGGING.md. The macros check the level before evaluating their arguments, so expensive argument expressions cost nothing when that level is off.
@@ -117,7 +121,7 @@ The ESP8266 core signs and verifies automatically when key files sit in the sket
 
 ## ESP8266 constraints that shape the code
 
-- ~4 KB stack. `DynamicJsonDocument` is used deliberately for the weather response (largest buffer, parsed several frames deep inside the TLS call chain); everything else uses `StaticJsonDocument`.
+- ~4 KB stack. ArduinoJson is v7: use `JsonDocument` (heap-backed, grows as needed); `StaticJsonDocument`/`DynamicJsonDocument` are deprecated there and no longer put anything on the stack. Large API responses use a `DeserializationOption::Filter`.
 - Heap **fragmentation** is what actually kills allocations, not total free — that's why `fetchWithRetry()` and the update cycle log `ESP.getMaxFreeBlockSize()` and `ESP.getHeapFragmentation()` alongside free heap.
 - Prefer `snprintf()` into a fixed `char` buffer over `String` concatenation; `Buffer::` in `constants.h` holds the sizes. Use `F()` / `PROGMEM` for string literals. `const char*` over `String` in config structs.
 - Watchdog: `loop()` ends with `ESP.wdtFeed()`; any loop that can run long must `yield()`. Blocking waits need an explicit `millis()` deadline — `waitForAnimation()`, `attemptDirectConnection()`, and `setClock()` all show the pattern.

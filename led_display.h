@@ -12,8 +12,6 @@
 #define DATA_PIN 13  // Data pin (D7)
 #define CS_PIN 5     // Chip select pin (D1)
 
-// LED_MAX_BUF moved to constants.h as Buffer::LED_BUFFER_SIZE
-
 extern bool newMessageAvailable;
 
 // Function declarations

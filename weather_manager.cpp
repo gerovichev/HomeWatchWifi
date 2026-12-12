@@ -59,7 +59,6 @@ WeatherManager::WeatherManager()
     temperature = 0;
     temp_max = 0;
     pressure = 0;
-    humidity = 0;
     main_ext_humidity = 0;
     description_weather = "";
 }
@@ -108,10 +107,9 @@ void WeatherManager::readWeather() {
         String payload = http.getString();  // Get the request response payload
         LOG_VERBOSE_FMT("Weather API response: %s", payload.c_str());
 
-        // Heap-allocated rather than Static (stack): this is the largest JSON
-        // buffer in the firmware and it is parsed several frames deep inside
-        // the TLS/HTTP call chain, where the ESP8266's ~4 KB stack is tight.
-        DynamicJsonDocument doc(Buffer::JSON_WEATHER_SIZE);
+        // ArduinoJson 7 keeps the document's contents on the heap, so this
+        // stays off the ~4 KB stack even several frames deep in the TLS call.
+        JsonDocument doc;
         DeserializationError error = deserializeJson(doc, payload);
 
         // Test if parsing succeeds
