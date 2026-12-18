@@ -44,9 +44,18 @@ void setIntensityByTime(time_t timeNow) {
   // as "after sunset" all day.
   long nowOfDay = (long)(timeNow % 86400L);
   bool isDay;
+  long dayEnd = 0; // Only meaningful (and logged) when sunrise/sunset are known
   if (sunrise != 0 && sunset != 0) {
-    isDay = nowOfDay > (long)(sunrise % 86400L) &&
-            nowOfDay < (long)(sunset % 86400L);
+    long dayStart = (long)(sunrise % 86400L);
+    // Night starts NIGHT_DELAY_AFTER_SUNSET_SEC after sunset. That can pass
+    // midnight (late summer sunsets at high latitudes), in which case the
+    // day window wraps: day is after sunrise OR before the wrapped end.
+    dayEnd = ((long)(sunset % 86400L) + Display::NIGHT_DELAY_AFTER_SUNSET_SEC) % 86400L;
+    if (dayEnd > dayStart) {
+      isDay = nowOfDay > dayStart && nowOfDay < dayEnd;
+    } else {
+      isDay = nowOfDay > dayStart || nowOfDay < dayEnd;
+    }
   } else {
     // No weather data yet (e.g. the boot-time fetch failed): fall back to a
     // fixed window instead of leaving the display at night level all day.
@@ -64,6 +73,7 @@ void setIntensityByTime(time_t timeNow) {
   LOG_DEBUG_FMT("sunrise: %s", formatTime(sunrise).c_str());
   LOG_DEBUG_FMT("Time: %s", formatTime(timeNow).c_str());
   LOG_DEBUG_FMT("sunset: %s", formatTime(sunset).c_str());
+  LOG_DEBUG_FMT("night from: %s", formatTime(dayEnd).c_str());
   LOG_DEBUG_FMT("intensity: %d", intensity);
   M.setIntensity(intensity);
 }

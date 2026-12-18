@@ -55,6 +55,10 @@ namespace Display {
     constexpr int MAX_DISPLAY_SEQUENCE = 28; // Base 22 + DHT 4 + spare 2
     constexpr int INTENSITY_DAY = 2;
     constexpr int INTENSITY_NIGHT = 0;
+    // Day brightness is kept this long after sunset before dropping to
+    // INTENSITY_NIGHT, so the display does not dim while the room is still
+    // lit for the evening.
+    constexpr long NIGHT_DELAY_AFTER_SUNSET_SEC = 2L * 3600L;
     // Local-time day window used for brightness until the first weather fetch
     // has supplied real sunrise/sunset times.
     constexpr int FALLBACK_DAY_START_HOUR = 7;
