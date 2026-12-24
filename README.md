@@ -91,7 +91,8 @@ A smart watch project based on ESP8266 with Max72xxPanel LED display that shows 
    // Device configurations as a flat array
    const int DEVICE_CONFIG_COUNT = 1;
    const DeviceConfigEntry deviceConfigs[] = {
-       {"AA:BB:CC:DD:EE:FF", {"en", "ESP_Device1", true, 0.0, "Device Name", true, 1, false}}
+       {"AA:BB:CC:DD:EE:FF", {"en", "ESP_Device1", true, 0.0, "Device Name", true, 1, false,
+                             "random-per-device-ota-token"}}  // see http/index.php
    };
 
    const DeviceConfig* findDeviceConfig(const String& mac) {

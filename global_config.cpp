@@ -19,6 +19,8 @@ String hostname_m;
 
 boolean isOTAreq = true;
 boolean isMQTT = false;
+// OTA server token from the device config; nullptr for an unknown MAC.
+const char* ota_token = nullptr;
 String nameofWatch;
 
 String macAddrSt;
@@ -48,6 +50,7 @@ void initPerDevice() {
     nameofWatch = config->nameofWatch;
     isOTAreq = config->isOTAreq;
     isMQTT = config->isMQTT;
+    ota_token = config->otaToken;
     // Stored, not applied: this runs before matrixSetup()/M.begin(), and
     // setIntensityByTime() sets the real value from loop() every minute.
     intensity_day = config->intensity;

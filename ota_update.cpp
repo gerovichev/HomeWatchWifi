@@ -89,6 +89,21 @@ void web_ota_init() {
   ESPhttpUpdate.onProgress(update_progress);
   ESPhttpUpdate.onError(update_error);
   ESPhttpUpdate.setClientTimeout(Timing::OTA_CLIENT_TIMEOUT_MS);
+  // Prove to the server that this is one of our boards. It used to serve the
+  // firmware to anyone sending a known MAC in x-ESP8266-STA-MAC, and a MAC is
+  // public (every WiFi frame carries it), while the image holds every key in
+  // Secret.cpp. ESPhttpUpdate cannot add custom headers, so the token goes as
+  // Basic auth. The user is the hostname, not the MAC: Basic auth splits
+  // "user:password" at the first colon, and a MAC is full of them. The
+  // server identifies the board by the MAC header and checks the password.
+  // Note the client uses setInsecure() (see update_ota()), so someone who can
+  // intercept the connection could still capture the token; this closes the
+  // "know a MAC, download the image" hole, not that one.
+  if (ota_token != nullptr && ota_token[0] != '\0') {
+    ESPhttpUpdate.setAuthorization(hostname_m, ota_token);
+  } else {
+    LOG_WARNING_F("No OTA token configured; the server may refuse updates");
+  }
   buildOtaPath();
 }
 

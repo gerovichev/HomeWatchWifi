@@ -32,6 +32,11 @@ struct DeviceConfig {
   bool isOTAreq;
   int intensity;
   bool isMQTT;
+  // Per-device secret sent to the OTA server (as the Basic-auth password)
+  // so it hands this board's firmware only to this board, not to anyone who
+  // knows its MAC. Random, 32+ characters, unique per board, and matching
+  // the token for this MAC in http/index.php. nullptr = send none.
+  const char* otaToken;
 };
 
 // Number of device configurations

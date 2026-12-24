@@ -21,6 +21,7 @@ extern int intensity_day;
 extern String hostname_m;
 extern boolean isOTAreq;
 extern boolean isMQTT;
+extern const char* ota_token;
 extern String nameofWatch;
 extern String macAddrSt;
 
