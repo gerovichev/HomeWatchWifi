@@ -14,6 +14,8 @@ extern String city_name;
 
 time_t localEpoch();
 void getTimezone();
+void invalidateTimezone();   // Force the next getTimezone() to refetch
+bool timezoneChangeDue();    // True once, just after a DST transition
 void printTimeToScreen();
 void printDateToScreen();
 void printDayToScreen();

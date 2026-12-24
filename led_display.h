@@ -19,6 +19,7 @@ void setIntensity(byte intensity);
 String formatTime(time_t rawTime);
 void setIntensityByTime(time_t timeNow);
 String utf2rus(const String& source);
+void toUpperUtf8(String& text);
 void drawStringMax(const String& tape);
 void realDisplayText();
 void forceDisplayText();

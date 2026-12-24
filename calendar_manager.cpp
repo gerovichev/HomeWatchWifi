@@ -39,7 +39,7 @@ void CalendarManager::findNextEvent() {
     }
     
     time_t now = localEpoch();
-    if (now < 946684800) {
+    if (now < Timing::MIN_VALID_EPOCH) {
         return; // Time not synchronized
     }
     
@@ -88,33 +88,16 @@ void CalendarManager::findNextEvent() {
             }
         }
 
-        // Calculate days until this event
-        int daysUntilEvent = 0;
         bool isToday = (event->month == currentMonth && event->day == currentDay);
-        bool isPastToday = false;
-        
-        // Check if event is today but already passed
-        if (isToday) {
-            if (event->fromHour >= 0) {
-                // Timed event - check if it already passed
-                if (event->toHour >= 0) {
-                    // Event has end time - check if current time is after end time
-                    if (currentHour > event->toHour) {
-                        isPastToday = true;
-                    }
-                } else {
-                    // Event has start time but no end time (shouldn't happen, but handle it)
-                    // Consider it passed if current hour is after start hour + 1
-                    if (currentHour > event->fromHour + 1) {
-                        isPastToday = true;
-                    }
-                }
-            } else {
-                // All-day event - check if it's past midnight (next day)
-                // All-day events are valid until 23:59, so they're never past today
-                isPastToday = false;
-            }
-        }
+
+        // An event is over for today only once its end hour has passed. With
+        // toHour == -1 (all-day, or a start hour with no end) it runs until
+        // 23:59, as birthdays.h documents, so it is never past today. This
+        // used to end start-hour-only events after fromHour + 1, which
+        // disagreed with the 23:59 end time computed below: the event stayed
+        // on screen all day but vanished after a reboot or a recompute.
+        bool isPastToday = isToday && event->toHour >= 0 &&
+                           currentHour > event->toHour;
         
         // Calculate event start time
         struct tm eventStartTm = {};
@@ -155,18 +138,28 @@ void CalendarManager::findNextEvent() {
             continue;
         }
         
-        // Calculate days until event
-        daysUntilEvent = (eventStartTime - now) / 86400;
-        
-        // Check if this is the closest upcoming event
-        if (daysUntilEvent >= 0 && daysUntilEvent < minDaysAhead) {
-            minDaysAhead = daysUntilEvent;
+        // Rank by calendar day, not by (start - now) / 86400: that division
+        // truncates toward zero, so an event earlier today, one in progress
+        // and one starting within the next 24 h (i.e. tomorrow) all scored
+        // 0, and whichever came first in calendarEvents[] won. Tomorrow's
+        // event could then hide today's, because only today's is drawn.
+        // Times are local epochs (TZ is UTC), so / 86400 is the local day.
+        int daysAhead = (int)(eventStartTime / 86400 - now / 86400);
+
+        // On the same day, the event that ends first goes first. When it
+        // ends, printNextEventToScreen() recomputes and the next one takes
+        // over, so every event of the day gets its turn (an all-day event,
+        // ending at 23:59, comes after the day's timed ones).
+        if (daysAhead >= 0 &&
+            (daysAhead < minDaysAhead ||
+             (daysAhead == minDaysAhead && eventEndTime < nextEventEndTimeValue))) {
+            minDaysAhead = daysAhead;
             nextEvent = event;
             nextEventStartTimeValue = eventStartTime;
             nextEventEndTimeValue = eventEndTime;
         }
     }
-    
+
     if (nextEvent != nullptr && minDaysAhead <= 365) {
         hasEvent = true;
 
@@ -376,7 +369,7 @@ bool CalendarManager::shouldUpdateToday() const {
     }
 
     time_t now = localEpoch();
-    if (now < 946684800) {
+    if (now < Timing::MIN_VALID_EPOCH) {
         LOG_DEBUG_F("Time not synchronized, will update calendar when time is available");
         return true;
     }
@@ -393,7 +386,7 @@ bool CalendarManager::shouldUpdateToday() const {
 // Mark calendar as updated for today
 void CalendarManager::markUpdated() {
     time_t now = localEpoch();
-    if (now < 946684800) {
+    if (now < Timing::MIN_VALID_EPOCH) {
         LOG_WARNING_F("Time not synchronized, cannot mark calendar as updated");
         return;
     }

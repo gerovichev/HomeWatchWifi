@@ -218,6 +218,13 @@ void loop() {
     setIntensityByTime(localEpoch());
   }
 
+  // A DST switch should not wait for the next 20-minute cycle to correct the
+  // clock. The flag only requests a cycle; it runs below like any other.
+  if (timezoneChangeDue()) {
+    LOG_INFO_F("Timezone transition passed, starting update cycle early");
+    isRunWeather = true;
+  }
+
   if (displayAnimate()) {
 
     fetchWeatherAndCurrency(); // Fetch weather and currency data

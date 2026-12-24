@@ -1,5 +1,6 @@
 #include "dht22_manager.h"
 #include "logger.h"
+#include "clock.h"
 
 // Removed duplicate globals — homeTemp and homeHumidity are class members,
 // not file-scope globals. Member initialisation is done in the constructor below.
@@ -86,6 +87,9 @@ void Dht22_manager::readAndPrintTemperature() {
     temperature().getEvent(&event);
     if (isnan(event.temperature)) {
         handleTemperatureError();
+        // Drawing nothing left the previous time on screen for a second slot;
+        // skip like every other display item without data.
+        Clock::getInstance().skipCurrentDisplay();
     } else {
         homeTemp = event.temperature;
         LOG_VERBOSE_FMT("Temperature: %.2f *C", homeTemp);
@@ -102,6 +106,7 @@ void Dht22_manager::readAndPrintHumidity() {
     humidity().getEvent(&event);
     if (isnan(event.relative_humidity)) {
         handleHumidityError();
+        Clock::getInstance().skipCurrentDisplay();
     } else {
         homeHumidity = event.relative_humidity + humidity_delta;
         LOG_VERBOSE_FMT("Humidity: %.2f%%", homeHumidity);

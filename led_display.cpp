@@ -119,6 +119,30 @@ String utf2rus(const String &source) {
   return target;
 }
 
+// Upper-cases ASCII and Cyrillic UTF-8 in place. String::toUpperCase() is
+// byte-wise toupper(), which leaves multi-byte Cyrillic untouched, so Russian
+// weather descriptions stayed lower case while English ones were capitalised.
+// Every Cyrillic case pair is 2 bytes in UTF-8, so the length never changes.
+void toUpperUtf8(String &text) {
+  text.toUpperCase();
+  for (unsigned int i = 0; i + 1 < text.length(); ++i) {
+    uint8_t lead = text[i];
+    uint8_t next = text[i + 1];
+    if (lead == 0xD0 && next >= 0xB0 && next <= 0xBF) {        // а..п -> А..П
+      text[i + 1] = char(next - 0x20);
+    } else if (lead == 0xD1 && next >= 0x80 && next <= 0x8F) { // р..я -> Р..Я
+      text[i] = char(0xD0);
+      text[i + 1] = char(next + 0x20);
+    } else if (lead == 0xD1 && next == 0x91) {                 // ё -> Ё
+      text[i] = char(0xD0);
+      text[i + 1] = char(0x81);
+    } else if (lead < 0xC0) {
+      continue; // ASCII (or a stray continuation byte): nothing to skip
+    }
+    ++i; // Step over the second byte of this 2-byte sequence
+  }
+}
+
 // Draws a string on the LED display
 void drawStringMax(const String &tape) {
   String convertedText = utf2rus(tape);
@@ -223,6 +247,11 @@ void printText(const String& text) {
   // copy and then frees it, leaving Parola pointing at freed memory.
   static char dataText[Buffer::LED_BUFFER_SIZE];
   strlcpy(dataText, utf2rus(text).c_str(), sizeof(dataText));
+  // This bypasses drawStringMax(), so forget what it last drew: otherwise a
+  // later drawString() of that same text counts as "unchanged" and never
+  // replaces this one on the matrix.
+  lastDisplayedText = "";
+  newMessageAvailable = false;
 
   textPosition_t align = (strlen(dataText) > 5) ? PA_LEFT : PA_CENTER;
   M.displayText(dataText, align, 0, 0, PA_PRINT, PA_NO_EFFECT);

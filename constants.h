@@ -1,5 +1,9 @@
 #pragma once
 
+#include <stddef.h>
+#include <stdint.h>
+#include <time.h>
+
 // Timing constants
 namespace Timing {
     constexpr int CLOCK_INTERVAL_SEC = 6;
@@ -34,6 +38,9 @@ namespace Timing {
     // LAN round trip and keeps a bad broker from parking the cycle that long.
     constexpr uint16_t MQTT_SOCKET_TIMEOUT_SEC = 3;
     constexpr int NTP_SYNC_WAIT_MS = 500;
+    // System clock values below this (2000-01-01 UTC) mean SNTP has not
+    // synced yet: until then time() just counts up from 0 with uptime.
+    constexpr time_t MIN_VALID_EPOCH = 946684800;
     constexpr int SERIAL_INIT_DELAY_MS = 500;
 }
 

@@ -15,6 +15,36 @@ String city_name;
 // switch), which each kept their own time from millis().
 time_t localEpoch() { return time(nullptr) + offset; }
 
+// True when zoneEnd is a real DST transition from timezonedb, false when it
+// is only the 24 h recheck set for zones without DST.
+static bool zoneEndIsTransition = false;
+
+// getTimezone() only refetches once zoneEnd has passed, so a zone fetched for
+// the wrong coordinates (the boot-time geolocation failed and the defaults
+// were used) would otherwise be kept until the next DST change, months away.
+void invalidateTimezone() {
+  zoneEnd = 0;
+  zoneEndIsTransition = false;
+}
+
+// The offset changes at zoneEnd, but getTimezone() only runs in the 20-minute
+// update cycle, so the clock could show the old offset for up to 20 minutes
+// after a DST switch. loop() polls this to start a cycle right away. Fires
+// once per transition; a failed fetch is retried by the regular cycles.
+bool timezoneChangeDue() {
+  // A minute's margin so the server is certainly past the switch too,
+  // instead of answering with the old zone and the same zoneEnd.
+  constexpr time_t MARGIN_SEC = 60;
+  static time_t handledZoneEnd = 0;
+
+  if (!zoneEndIsTransition || zoneEnd == handledZoneEnd ||
+      time(nullptr) < zoneEnd + MARGIN_SEC) {
+    return false;
+  }
+  handledZoneEnd = zoneEnd;
+  return true;
+}
+
 
 void getTimezone() {
   LOG_DEBUG_F("Checking timezone...");
@@ -89,6 +119,7 @@ void getTimezone() {
             offset = (int)root["gmtOffset"];
 
             zoneEnd = (unsigned long)root["zoneEnd"];
+            zoneEndIsTransition = (zoneEnd != 0);
             if (zoneEnd == 0) {
               // zoneEnd is null for zones without DST transitions. Left at 0,
               // the "zoneEnd > nowUtc" check above never passes and every
@@ -97,7 +128,7 @@ void getTimezone() {
               // setClock() waited for above; if it never synced, leave 0 so
               // the next cycle simply tries again.
               time_t utcNow = time(nullptr);
-              if (utcNow > 946684800) {
+              if (utcNow >= Timing::MIN_VALID_EPOCH) {
                 zoneEnd = utcNow + 86400;
               }
               LOG_DEBUG_F("Timezone has no DST transition, rechecking in 24 h");

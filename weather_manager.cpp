@@ -136,7 +136,7 @@ void WeatherManager::readWeather() {
 
           JsonObject weather = current[F("weather")][0];
           description_weather = String(weather[F("description")]);
-          description_weather.toUpperCase();
+          toUpperUtf8(description_weather);
 
           LOG_INFO_FMT("Weather updated: %d C, %u%%, %dmm", temperature,
                        main_ext_humidity, pressure);

@@ -1,6 +1,7 @@
 #include "location_manager.h"
 #include "constants.h"
 #include "logger.h"
+#include "time_manager.h"
 #include <ArduinoJson.h>
 #include <ESP8266HTTPClient.h>
 #include <LittleFS.h>
@@ -135,13 +136,12 @@ void saveConfiguration() {
 // returns immediately. It also sets TZ to UTC, which mktime() in
 // calendar_manager.cpp relies on.
 void setClock() {
-  static constexpr time_t VALID_TIME = 8 * 3600 * 2;
   static bool sntpStarted = false;
   static bool lastWaitTimedOut = false;
   static unsigned long lastTimeoutMs = 0;
 
   time_t now = time(nullptr);
-  if (now >= VALID_TIME) {
+  if (now >= Timing::MIN_VALID_EPOCH) {
     return;
   }
 
@@ -160,7 +160,7 @@ void setClock() {
 
   int waitCount = 0;
   // Wait for time to be set, but with a timeout (approx 25 seconds)
-  while (now < VALID_TIME && waitCount < 50) {
+  while (now < Timing::MIN_VALID_EPOCH && waitCount < 50) {
     delay(Timing::NTP_SYNC_WAIT_MS);
     if (++waitCount % 10 == 0) {
       LOG_VERBOSE_F("Waiting for NTP time sync...");
@@ -168,7 +168,7 @@ void setClock() {
     now = time(nullptr);
   }
 
-  lastWaitTimedOut = (now < VALID_TIME);
+  lastWaitTimedOut = (now < Timing::MIN_VALID_EPOCH);
   if (lastWaitTimedOut) {
     lastTimeoutMs = millis();
     LOG_WARNING_F("NTP sync timeout, continuing with unsynchronized time");
@@ -448,6 +448,9 @@ void location_init() {
     if (getLocationAPI(ip)) {
       saveConfiguration();
       locationResolved = true;
+      // The timezone may have been fetched for the previous (default or
+      // cached) coordinates; make the next getTimezone() use the new ones.
+      invalidateTimezone();
     } else if (hasCachedLocation) {
       latitude = config.latitude;
       longitude = config.longitude;
